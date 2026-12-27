@@ -172,7 +172,7 @@ public final class MainActivity extends Activity {
         journal = label(diagnostics, "", 13, LIGHT, false);
         journal.setTypeface(Typeface.MONOSPACE);
         journal.setTextIsSelectable(true);
-        label(body, "ProxyTerm 0.7.5    ·    Mihomo 1.19.34", 12, MUTED, false);
+        label(body, "ProxyTerm 0.7.6    ·    Mihomo 1.19.34", 12, MUTED, false);
         setContentView(scroll);
         render();
     }
@@ -216,10 +216,10 @@ public final class MainActivity extends Activity {
         lookup.setEnabled(!Tunnel.checkingIp);
         test.setText(failed ? "Подробности ниже в разделе «Диагностика»." : Tunnel.running ? Tunnel.result : nodes.isEmpty()
                 ? "Добавьте подписку для первого подключения." : "Выберите сервер и подключитесь.");
-        toggle.setText(Tunnel.running ? "Отключить" : "Подключить");
+        toggle.setText(Tunnel.disconnecting ? "Отключение…" : Tunnel.running ? "Отключить" : "Подключить");
         toggle.setBackground(shape(Tunnel.running ? WARN : MINT, 14));
         toggle.setTextColor(INK);
-        toggle.setEnabled(Tunnel.running || (!nodes.isEmpty() && !importing));
+        toggle.setEnabled(!Tunnel.disconnecting && (Tunnel.running || (!nodes.isEmpty() && !importing)));
         toggle.setAlpha(toggle.isEnabled() ? 1f : .45f);
         check.setVisibility(Tunnel.ready ? View.VISIBLE : View.GONE);
         load.setText(importing ? "Загрузка…" : nodes.isEmpty() ? "Добавить подписку" : "Заменить профиль");
@@ -317,7 +317,8 @@ public final class MainActivity extends Activity {
 
     private void toggle() {
         if (Tunnel.running) {
-            stopService(new Intent(this, Tunnel.class));
+            toggle.setEnabled(false);
+            startService(new Intent(this, Tunnel.class).setAction(Tunnel.STOP));
             return;
         }
         if (Build.VERSION.SDK_INT >= 33 && !prefs.getBoolean("asked", false) &&

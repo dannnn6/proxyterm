@@ -61,6 +61,14 @@ public final class JournalTest {
                 + API.replace("127.0.0.1", "0.0.0.0") + "85\n"
                 + INFO + API + "18080\"\r\n" + API + "1234\n", 18080);
         checkPorts(API + "1\n", 1);
+        checkPorts(INFO + "ProxyTerm node DNS: system ok\"\n"
+                + INFO + "ProxyTerm node DNS: DoH ok\"\n"
+                + INFO + "ProxyTerm node DNS: both failed\"\n"
+                + INFO + "SYNTHETIC private host\"\n" + API + "8001\n", 8001);
+        require(Journal.snapshot().contains("адрес получен через Android"));
+        require(Journal.snapshot().contains("резервный DoH не вернули IPv4"));
+        require(Journal.snapshot().contains("через резервный DoH"));
+        require(Journal.failure().isEmpty() && !Journal.snapshot().contains("SYNTHETIC"));
         checkPorts(INFO.replace("Z", "+03:00") + API + "65535\"", 65535);
         checkPorts("SYNTHETIC".repeat(40000) + API + "1234\n"
                 + INFO + "Initial configuration complete, total time: 0ms\"\n"

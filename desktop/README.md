@@ -4,8 +4,8 @@
 
 ## Первый запуск
 
-- **Linux** — установите пакет из [Releases](https://github.com/dannnn6/proxyterm/releases) командой `sudo apt install ./proxyterm-desktop_0.7.5_amd64.deb`. В меню приложений выберите ProxyTerm Desktop или выполните `proxyterm-desktop` без sudo.
-- **Windows** — распакуйте весь архив `ProxyTerm-0.7.5-windows-x64.zip` в отдельную папку, запустите `ProxyTerm.exe`. Нужны Windows 10/11 x64 и системный `curl.exe`. Подпись Authenticode не предусмотрена.
+- **Linux** — установите пакет из [Releases](https://github.com/dannnn6/proxyterm/releases) командой `sudo apt install ./proxyterm-desktop_0.7.6_amd64.deb`. В меню приложений выберите ProxyTerm Desktop или выполните `proxyterm-desktop` без sudo.
+- **Windows** — распакуйте весь архив `ProxyTerm-0.7.6-windows-x64.zip` в отдельную папку, запустите `ProxyTerm.exe`. Нужны Windows 10/11 x64 и системный `curl.exe`. Подпись Authenticode не предусмотрена.
 
 1. Нажмите «Установить ядро». Клиент по HTTPS загрузит [Mihomo v1.19.36](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.36) от MetaCubeX. Для загрузки нужен прямой доступ к GitHub. Windows также использует GitHub API.
 2. Вставьте обычную HTTPS-ссылку на подписку или ссылку на отдельный сервер. Нажмите «Импортировать». Можно выбрать локальный файл со списком URI в открытом виде или Base64. Поддерживаются VLESS, VMess, Shadowsocks, Trojan, Hysteria 2 и TUIC в пределах форматов Mihomo. Успешный импорт заменяет локальный профиль. Провайдерский YAML и перенос маршрутов не поддерживаются.

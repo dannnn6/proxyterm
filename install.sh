@@ -22,7 +22,7 @@ mihomo_url='https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihom
 mihomo_sha='5777e4707c64d3b49767509e052783345353d676df04652c50ac4795526f2f0d'
 usage() {
     cat <<'EOF'
-ProxyTerm 0.7.5 · Linux x86_64
+ProxyTerm 0.7.6 · Linux x86_64
 Usage: sudo bash install.sh
 Optional: --archive /absolute/path/mihomo.gz --seed /absolute/path/subscription.txt
           --url-file /absolute/path/subscription.url
@@ -88,7 +88,7 @@ if ((${#missing[@]})); then
 fi
 python3 -I -c 'import curses, sys; sys.exit(sys.version_info < (3, 10))' || {
     echo "Python 3.10+ with curses is required." >&2; exit 1; }
-[[ $(python3 -I "$source_dir/proxyterm.py" --version) == 0.7.5 ]] || {
+[[ $(python3 -I "$source_dir/proxyterm.py" --version) == 0.7.6 ]] || {
     echo "Несовместимая версия proxyterm.py" >&2; exit 1; }
 for item in "$archive" "$seed" "$url_file"; do
     [[ -z $item || ( $item == /* && -f $item ) ]] || { usage >&2; exit 2; }

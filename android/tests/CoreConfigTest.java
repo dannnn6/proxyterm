@@ -80,7 +80,13 @@ public final class CoreConfigTest {
             }
             throw new AssertionError(Journal.snapshot());
         } finally {
-            child.destroyForcibly().waitFor(5, TimeUnit.SECONDS);
+            ChildProcess.stop(child);
+            require(!child.isAlive(), "Mihomo still running after stop");
+            try (ServerSocket reopened = new ServerSocket()) {
+                reopened.setReuseAddress(true);
+                reopened.bind(new java.net.InetSocketAddress(local, mixed));
+            }
+            System.out.println("Mihomo stopped and local port released");
         }
     }
 

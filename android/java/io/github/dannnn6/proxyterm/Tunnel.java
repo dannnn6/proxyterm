@@ -7,6 +7,8 @@ import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.VpnService;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -22,6 +24,7 @@ public final class Tunnel extends VpnService {
 
     static volatile boolean running;
     static volatile boolean ready;
+    static volatile boolean disconnecting;
     static volatile boolean visible;
     static volatile boolean checkingIp;
     static volatile String ip = "";
@@ -29,11 +32,12 @@ public final class Tunnel extends VpnService {
     static volatile String status = "Отключено";
     static volatile String result = "Проверка ещё не запускалась";
     private final AtomicBoolean check = new AtomicBoolean(true);
-    private volatile boolean stopping;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private volatile Core core;
     private Thread worker;
-    private Core core;
     private Thread sampler;
-
+    private Thread ipWorker;
+    private boolean destroyed;
 
     private Notification notification(String title) {
         Intent open = new Intent(this, MainActivity.class);
@@ -53,7 +57,8 @@ public final class Tunnel extends VpnService {
     @Override public int onStartCommand(Intent intent, int flags, int id) {
         String action = intent == null ? null : intent.getAction();
         if (STOP.equals(action)) {
-            stopSelf();
+            if (core == null) stopSelf();
+            else disconnect();
             return START_NOT_STICKY;
         }
         if (IP.equals(action)) {
@@ -61,7 +66,9 @@ public final class Tunnel extends VpnService {
             else if (ready && !checkingIp) {
                 checkingIp = true;
                 ip = "Проверяем IP выхода…";
-                new Thread(this::checkIp, "ProxyTerm-IP").start();
+                Core owner = core;
+                ipWorker = new Thread(() -> checkIp(owner), "ProxyTerm-IP");
+                ipWorker.start();
             }
             return START_NOT_STICKY;
         }
@@ -72,6 +79,7 @@ public final class Tunnel extends VpnService {
         }
         if (running) return START_NOT_STICKY;
         Journal.clear();
+        check.set(true);
         running = true;
         ready = false;
         status = "Запускаем ядро…";
@@ -81,7 +89,8 @@ public final class Tunnel extends VpnService {
                 NotificationManager.IMPORTANCE_LOW));
         startForeground(NOTICE, notification(status));
         core = new Core(this);
-        worker = new Thread(this::runCore, "ProxyTerm-core");
+        Core owner = core;
+        worker = new Thread(() -> runCore(owner), "ProxyTerm-core");
         worker.start();
         return START_NOT_STICKY;
     }
@@ -96,31 +105,38 @@ public final class Tunnel extends VpnService {
         return descriptor;
     }
 
-    private void checkIp() {
+    // A previous IP check or sampler can return after a quick reconnect.
+    private void publish(Core owner, Runnable update) {
+        main.post(() -> {
+            if (core == owner && !disconnecting) update.run();
+        });
+    }
+
+    private void checkIp(Core owner) {
         try {
-            String address = core.exitIp();
-            if (!stopping) {
+            String address = owner.exitIp();
+            publish(owner, () -> {
                 ip = "IP выхода узла · " + address;
                 Journal.add("Проверка IP через узел выполнена");
-            }
+                checkingIp = false;
+            });
         } catch (Exception error) {
-            if (!stopping) {
+            publish(owner, () -> {
                 ip = "Не удалось получить IP выхода";
                 Journal.add("Нет ответа ipify через выбранный маршрут");
-            }
-        } finally {
-            if (!stopping) checkingIp = false;
+                checkingIp = false;
+            });
         }
     }
 
-    private void sampleTraffic() {
-        while (!stopping && core.alive()) {
+    private void sampleTraffic(Core owner) {
+        while (!disconnecting && core == owner && owner.alive()) {
             if (visible) {
                 try {
-                    String value = core.sample();
-                    if (!stopping) traffic = value;
+                    String value = owner.sample();
+                    publish(owner, () -> traffic = value);
                 } catch (Exception error) {
-                    if (!stopping) traffic = "Статистика временно недоступна";
+                    publish(owner, () -> traffic = "Статистика временно недоступна");
                 }
             }
             try {
@@ -131,83 +147,109 @@ public final class Tunnel extends VpnService {
         }
     }
 
-    private void runCore() {
+    private void runCore(Core owner) {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         boolean vpn = prefs.getBoolean("vpn", true);
         int port = prefs.getInt("port", 18082);
         Journal.add(vpn ? "Запуск VPN устройства" : "Запуск локального прокси");
         String phase = "чтение профиля";
+        String failure = null;
         try {
             java.util.List<String> nodes = Profiles.read(this);
+            if (disconnecting) return;
             phase = "создание интерфейса VPN";
             try (ParcelFileDescriptor tun = vpn ? establishTunnel() : null) {
-                if (stopping) return;
+                if (disconnecting) return;
                 if (vpn) Journal.add("Android создал интерфейс VPN");
                 phase = null;
-                core.launch(nodes, prefs.getInt("choice", 0), port, tun);
+                owner.launch(nodes, prefs.getInt("choice", 0), port, tun);
             }
-            if (stopping) return;
-            phase = "обновление уведомления";
-            status = vpn ? "VPN · TUN активен" : "Прокси · 127.0.0.1:" + port;
-            getSystemService(NotificationManager.class).notify(NOTICE, notification(status));
-            Journal.add("API отвечает · " + status);
-            ready = true;
-            sampler = new Thread(this::sampleTraffic, "ProxyTerm-traffic");
-            sampler.start();
-            while (!stopping && core.alive()) {
+            if (disconnecting) return;
+            publish(owner, () -> {
+                status = vpn ? "VPN · TUN активен" : "Прокси · 127.0.0.1:" + port;
+                getSystemService(NotificationManager.class).notify(NOTICE, notification(status));
+                Journal.add("API отвечает · " + status);
+                ready = true;
+                sampler = new Thread(() -> sampleTraffic(owner), "ProxyTerm-traffic");
+                sampler.start();
+            });
+            while (!disconnecting && owner.alive()) {
                 if (check.getAndSet(false)) {
-                    result = "Проверяем маршрут…";
+                    publish(owner, () -> result = "Проверяем маршрут…");
+                    String report;
                     try {
-                        String report = core.test();
-                        if (!stopping) result = report;
+                        report = owner.test();
                     } catch (Exception error) {
-                        if (!stopping) result = "Ошибка проверки через API · " + error.getClass().getSimpleName();
+                        report = "Ошибка проверки через API · " + error.getClass().getSimpleName();
                     }
-                    if (!stopping) Journal.add(result);
+                    String message = report;
+                    publish(owner, () -> {
+                        result = message;
+                        Journal.add(result);
+                    });
                 }
                 Thread.sleep(400);
             }
-            if (!stopping) fail("Mihomo завершился · код " + core.exitCode());
+            if (!disconnecting) failure = "Mihomo завершился · код " + owner.exitCode();
         } catch (Core.PortUnavailable error) {
-            if (!stopping) fail("порт " + port + " занят или недоступен");
+            failure = "порт " + port + " занят или недоступен";
         } catch (Exception error) {
-            if (!stopping) {
-                String reason = phase == null ? core.failure(error)
-                        : phase + " · " + error.getClass().getSimpleName();
-                if (!stopping) fail(reason);
+            if (!disconnecting) {
+                failure = phase == null ? owner.failure(error) : phase + " · " + error.getClass().getSimpleName();
             }
         } finally {
-            core.close();
-            if (!stopping) stopSelf();
+            Thread.interrupted(); // Allow close() to wait for the child even after cancellation.
+            owner.close();
+            String reason = failure;
+            main.post(() -> finish(owner, reason));
         }
     }
 
-    private void fail(String reason) {
+    // Android stays bound to VpnService while the child holds the TUN descriptor.
+    // Release it before stopSelf(), without waiting for onDestroy or a network timeout.
+    private void disconnect() {
+        if (core == null || disconnecting) return;
+        disconnecting = true;
         ready = false;
-        status = "Ошибка · " + reason;
+        status = "Отключение…";
+        result = "Останавливаем ядро";
         Journal.add(status);
+        worker.interrupt();
+        new Thread(core::close, "ProxyTerm-stop").start();
     }
 
-    @Override public void onRevoke() {
-        stopSelf();
-    }
-
-    @Override public void onDestroy() {
-        stopping = true;
-        if (worker != null) worker.interrupt();
+    private void finish(Core owner, String failure) {
+        if (core != owner) return;
         if (sampler != null) sampler.interrupt();
-        if (core != null) core.close();
+        if (ipWorker != null) ipWorker.interrupt();
+        core = null;
+        worker = sampler = ipWorker = null;
         traffic = "";
         ip = "";
         checkingIp = false;
-        running = false;
         ready = false;
-        if (!status.startsWith("Ошибка")) {
-            status = "Отключено";
-            Journal.add(status);
-        }
+        status = disconnecting || failure == null ? "Отключено" : "Ошибка · " + failure;
+        Journal.add(status);
         result = "Проверка ещё не запускалась";
-        stopForeground(STOP_FOREGROUND_REMOVE);
+        disconnecting = false;
+        running = false;
+        if (!destroyed) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+        }
+    }
+
+    @Override public void onRevoke() {
+        // VpnService can dispatch revocation on a Binder thread.
+        Core owner = core;
+        main.post(() -> {
+            if (core == owner) disconnect();
+        });
+    }
+
+    @Override public void onDestroy() {
+        destroyed = true;
+        disconnect();
         super.onDestroy();
     }
 }

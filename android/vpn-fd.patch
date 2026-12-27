@@ -11,3 +11,13 @@ diff --git a/listener/sing_tun/server_android.go b/listener/sing_tun/server_andr
  	packageManager, err := getPackageManager()
  	if err != nil {
  		return err
+diff --git a/hub/executor/executor.go b/hub/executor/executor.go
+--- a/hub/executor/executor.go
++++ b/hub/executor/executor.go
+@@ -289,5 +289,5 @@
+ 	if r.ProxyResolver.Invalid() {
+-		resolver.ProxyServerHostResolver = r.ProxyResolver
++		resolver.ProxyServerHostResolver = newProxyTermDNS(r.ProxyResolver)
+ 	} else {
+ 		resolver.ProxyServerHostResolver = r.Resolver
+ 	}

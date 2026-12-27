@@ -59,8 +59,7 @@ final class CoreConfig {
                 "    - 'https://1.1.1.1/dns-query'",
                 "    - 'https://8.8.8.8/dns-query'",
                 "  proxy-server-nameserver:",
-                // This standalone Android build cannot obtain DNS servers from /etc/resolv.conf.
-                // Numeric DoH endpoints bootstrap the proxy host without consulting Route.
+                // Fallback when Android's native resolver cannot resolve the upstream.
                 "    - 'https://1.1.1.1/dns-query'",
                 "    - 'https://8.8.8.8/dns-query'",
                 "");

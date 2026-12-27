@@ -220,7 +220,7 @@ final class Core {
     synchronized void close() {
         if (closed) return;
         closed = true;
-        if (alive()) child.destroyForcibly();
+        ChildProcess.stop(child);
         new File(home, "subscription.txt").delete();
         new File(home, "config.yaml").delete();
     }

@@ -126,7 +126,16 @@ final class Journal {
         int marker = line.indexOf(" msg=\"");
         String message = marker < 0 ? line : line.substring(marker + 6);
         String error;
-        if (message.startsWith("Start initial configuration in progress")) {
+        if (message.startsWith("ProxyTerm node DNS: system ok")) {
+            add("DNS узла · адрес получен через Android");
+            return false;
+        } else if (message.startsWith("ProxyTerm node DNS: DoH ok")) {
+            add("DNS узла · адрес получен через резервный DoH");
+            return false;
+        } else if (message.startsWith("ProxyTerm node DNS: both failed")) {
+            add("DNS узла · Android и резервный DoH не вернули IPv4");
+            return false;
+        } else if (message.startsWith("Start initial configuration in progress")) {
             add("Mihomo · проверка параметров конфигурации");
             return false;
         } else if (message.startsWith("Initial configuration complete")) {

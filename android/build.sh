@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-version=0.7.5
+version=0.7.6
 core=1.19.34
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 : "${sdk:?Set ANDROID_HOME to the Android SDK root}"
@@ -32,11 +32,17 @@ git clone --branch "v$core" --depth 1 --single-branch https://github.com/MetaCub
     cp LICENSE "$tmp/assets/MIHOMO-LICENSE.txt"
     git apply "$OLDPWD/vpn-fd.patch"
     cp "$OLDPWD/native/proxyterm.go" hub/route/proxyterm.go
+    cp "$OLDPWD/native/proxyterm_dns.go" "$OLDPWD/native/proxyterm_dns_test.go" hub/executor/
+    go test -mod=readonly -tags with_gvisor -v hub/executor/proxyterm_dns{,_test}.go
     CGO_ENABLED=0 go build -mod=readonly -tags with_gvisor -trimpath -buildvcs=false -o "$tmp/mihomo" .
     bash "$OLDPWD/test_import.sh" "$tmp/mihomo"
-    CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -mod=readonly -tags with_gvisor \
-        -trimpath -buildvcs=false -ldflags "-s -w -X github.com/metacubex/mihomo/constant.Version=v$core-proxyterm" \
+    # Android DNS uses bionic getaddrinfo. Use the same NDK and page alignment as the launcher.
+    CC="$cc" CGO_ENABLED=1 GOOS=android GOARCH=arm64 go build -mod=readonly -tags with_gvisor \
+        -trimpath -buildvcs=false -ldflags "-s -w -extldflags=-Wl,-z,max-page-size=16384 -X github.com/metacubex/mihomo/constant.Version=v$core-proxyterm" \
         -o "$tmp/lib/arm64-v8a/libmihomo.so" .
+    # Fail the build if a change silently drops the platform resolver.
+    "${cc%/*}/llvm-readelf" --dyn-syms --wide "$tmp/lib/arm64-v8a/libmihomo.so" > "$tmp/core-symbols"
+    grep -E '[[:space:]]UND[[:space:]]+getaddrinfo(@|[[:space:]]|$)' "$tmp/core-symbols"
 )
 cp vpn-fd.patch "$sources/PROXYTERM.patch"
 tar -C "$tmp" --exclude=.git -czf "$tmp/source.tar.gz" "mihomo-$core"

@@ -3,7 +3,6 @@ package io.github.dannnn6.proxyterm;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** Exercise the actual pinned core on the build host with an offline test profile. */
@@ -48,7 +47,9 @@ public final class ControllerTest {
             if (Journal.snapshot().contains(controller.secret.toString())) throw new AssertionError("Secret in log");
             System.out.println("Mihomo controller smoke test passed");
         } finally {
-            child.destroyForcibly().waitFor(5, TimeUnit.SECONDS);
+            Thread.currentThread().interrupt();
+            ChildProcess.stop(child);
+            if (!Thread.interrupted() || child.isAlive()) throw new AssertionError("Interrupted shutdown failed");
         }
     }
 }
