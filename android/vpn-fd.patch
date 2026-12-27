@@ -1,0 +1,13 @@
+diff --git a/listener/sing_tun/server_android.go b/listener/sing_tun/server_android.go
+--- a/listener/sing_tun/server_android.go
++++ b/listener/sing_tun/server_android.go
+@@ -51,4 +51,9 @@
+ func (l *Listener) buildAndroidRules(tunOptions *tun.Options) error {
++	// ProxyTerm, 2026-12-27: Android VpnService already selected the apps
++	// for this descriptor. An unprivileged VPN cannot read packages.xml.
++	if tunOptions.FileDescriptor > 0 {
++		return nil
++	}
+ 	packageManager, err := getPackageManager()
+ 	if err != nil {
+ 		return err

@@ -1,0 +1,9 @@
+<resources>
+    <style name="ProxyTerm" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#61DEC3</item>
+        <item name="android:windowBackground">#0E161F</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:navigationBarColor">#0E161F</item>
+        <item name="android:statusBarColor">#0E161F</item>
+    </style>
+</resources>

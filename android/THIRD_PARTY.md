@@ -1,0 +1,17 @@
+# Third-party software
+
+This APK redistributes [Mihomo v1.19.34](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.34)
+by MetaCubeX and contributors, modified for ProxyTerm on 2026-12-27. Mihomo is licensed
+under the GNU General Public License, version 3. See `assets/MIHOMO-LICENSE.txt` inside the APK.
+
+* [Pinned source commit](https://github.com/MetaCubeX/mihomo/tree/0455d0d28c4526937380505153e65a843d8612e8)
+* ProxyTerm modification: skip reading the privileged Android package database for an
+  externally supplied TUN file descriptor. Android VpnService chooses the applications.
+* Build command and toolchain: see `android/build.sh` in the matching ProxyTerm source release.
+* Distribute the corresponding modified source archive `mihomo-1.19.34-source.tar.gz`
+  and the matching ProxyTerm sources alongside the APK. The archive contains the
+  applied change and a copy of the patch (`PROXYTERM.patch`).
+
+The APK's `libmihomo.so` is a standalone executable, renamed to let Android install
+it into the read-only app native library directory. ProxyTerm starts it as a separate
+process. ProxyTerm does not represent or claim endorsement by MetaCubeX.
