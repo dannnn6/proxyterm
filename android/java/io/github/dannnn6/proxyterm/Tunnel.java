@@ -158,10 +158,10 @@ public final class Tunnel extends VpnService {
                 if (check.getAndSet(false)) {
                     result = "Проверяем маршрут…";
                     try {
-                        int delay = core.test();
-                        if (!stopping) result = (vpn ? "Проверка узла · " : "Прокси · HTTP 204 · ") + delay + " мс";
+                        String report = core.test();
+                        if (!stopping) result = report;
                     } catch (Exception error) {
-                        if (!stopping) result = "Нет ответа от тестового сайта через узел";
+                        if (!stopping) result = "Ошибка проверки через API · " + error.getClass().getSimpleName();
                     }
                     if (!stopping) Journal.add(result);
                 }

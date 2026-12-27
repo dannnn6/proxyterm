@@ -55,7 +55,19 @@ public final class CoreConfigTest {
                                 client.setSoTimeout(1000);
                                 client.getOutputStream().write(new byte[]{5, 1, 0});
                                 if (client.getInputStream().read() == 5 && client.getInputStream().read() == 0) {
-                                    System.out.println("Generated proxy config: API and SOCKS5 handshake passed");
+                                    String state = controller.get("/proxyterm/stats", 1000).replace(" ", "");
+                                    if (!state.contains("\"running\":true") || !state.contains("\"nodes\":1")) {
+                                        Thread.sleep(100);
+                                        continue;
+                                    }
+                                    System.out.println("Generated proxy config: API, 1 loaded node and SOCKS5 passed");
+                                    String probe = controller.get("/proxyterm/probe", 10000).replace(" ", "");
+                                    require(probe.contains("\"result\":\"connect\"")
+                                            || probe.contains("\"result\":\"network\"")
+                                            || probe.contains("\"result\":\"timeout\""),
+                                            "Expected failure through closed loopback node: " + probe);
+                                    require(!probe.contains("127.0.0.1") && !probe.contains("Smoke"), "Probe leak");
+                                    System.out.println("Unavailable proxy reported without exposing node details");
                                     return;
                                 }
                             }
@@ -78,6 +90,8 @@ public final class CoreConfigTest {
         String vpn = CoreConfig.render(true, 18082, key);
         for (String config : new String[]{proxy, vpn}) {
             require(config.contains("'./subscription.txt'") && !config.contains("\\/"), "Escaped slash");
+            require(!config.contains("- system") && config.contains("proxy-server-nameserver:\n"
+                    + "    - 'https://1.1.1.1/dns-query'\n    - 'https://8.8.8.8/dns-query'"), "Proxy DNS");
             require(config.contains("secret: '" + key + "'"), "Wrong controller credential");
             require(config.contains("external-controller: '127.0.0.1:0'"), "Controller binding");
         }

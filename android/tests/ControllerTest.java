@@ -43,6 +43,8 @@ public final class ControllerTest {
             } catch (IOException expected) {
                 // No Route, no direct fallback.
             }
+            String probe = controller.get("/proxyterm/probe", 1500).replace(" ", "");
+            if (!probe.contains("\"result\":\"missing\"")) throw new AssertionError("Probe bypassed absent Route");
             if (Journal.snapshot().contains(controller.secret.toString())) throw new AssertionError("Secret in log");
             System.out.println("Mihomo controller smoke test passed");
         } finally {

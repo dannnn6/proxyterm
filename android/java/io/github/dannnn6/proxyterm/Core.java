@@ -22,9 +22,6 @@ import org.json.JSONObject;
 
 /** Launch the verified APK binary. Manage it via an authenticated loopback controller. */
 final class Core {
-    private static final String PROBE =
-            "/proxies/Route/delay?timeout=7000&url=https%3A%2F%2Fwww.google.com%2Fgenerate_204";
-
     private final File home;
     private final Controller controller = new Controller();
     private final RouteStats stats = new RouteStats();
@@ -106,8 +103,23 @@ final class Core {
             if (controller.available()) {
                 try {
                     stage = "проверка API";
-                    if (listenerReady()) return;
-                    stage = tun == null ? "ожидание HTTP / SOCKS5" : "ожидание TUN";
+                    if (listenerReady()) {
+                        // Mihomo creates TUN before initializing file providers. Probing too
+                        // early can cache the empty group's REJECT fallback in url-test.
+                        stage = "загрузка серверов";
+                        JSONObject state = get("/proxyterm/stats", 800);
+                        if (state.getBoolean("running")) {
+                            int count = state.getInt("nodes");
+                            if (count < 1) {
+                                stage = "в подписке нет доступных для импорта узлов";
+                                throw new IllegalStateException();
+                            }
+                            Journal.add("Mihomo · загружено узлов " + count);
+                            return;
+                        }
+                    } else {
+                        stage = tun == null ? "ожидание HTTP / SOCKS5" : "ожидание TUN";
+                    }
                 } catch (Controller.Unauthorized denied) {
                     stage = "авторизация API";
                     throw denied;
@@ -169,9 +181,12 @@ final class Core {
         return get("/proxyterm/ip", 7500).getString("ip");
     }
 
-    int test() throws Exception {
-        if (!listenerReady()) throw new IOException("Listener unavailable");
-        if (proxy == null) return get(PROBE, 9000).getInt("delay");
+    String test() throws Exception {
+        if (!listenerReady()) return "Локальный интерфейс недоступен";
+        if (proxy == null) {
+            JSONObject probe = get("/proxyterm/probe", 10000);
+            return ProbeMessage.format(probe.getString("result"), probe.optInt("status"), probe.optInt("delay"));
+        }
         long start = android.os.SystemClock.elapsedRealtime();
         HttpsURLConnection conn = (HttpsURLConnection) new URL(CoreConfig.TEST_URL)
                 .openConnection(new Proxy(Proxy.Type.HTTP, proxy));
@@ -180,8 +195,15 @@ final class Core {
         conn.setInstanceFollowRedirects(false);
         conn.setUseCaches(false);
         try {
-            if (conn.getResponseCode() != 204) throw new IOException("Unexpected HTTP status");
-            return (int) (android.os.SystemClock.elapsedRealtime() - start);
+            int code = conn.getResponseCode();
+            return ProbeMessage.format(code == 204 ? "ok" : "http", code,
+                    (int) (android.os.SystemClock.elapsedRealtime() - start));
+        } catch (java.net.SocketTimeoutException error) {
+            return ProbeMessage.format("timeout", 0, 0);
+        } catch (javax.net.ssl.SSLException error) {
+            return ProbeMessage.format("tls", 0, 0);
+        } catch (IOException error) {
+            return "Прокси · запрос к Google не выполнен";
         } finally {
             conn.disconnect();
         }

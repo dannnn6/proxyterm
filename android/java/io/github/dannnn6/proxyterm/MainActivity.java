@@ -172,7 +172,7 @@ public final class MainActivity extends Activity {
         journal = label(diagnostics, "", 13, LIGHT, false);
         journal.setTypeface(Typeface.MONOSPACE);
         journal.setTextIsSelectable(true);
-        label(body, "ProxyTerm 0.7.4    ·    Mihomo 1.19.34", 12, MUTED, false);
+        label(body, "ProxyTerm 0.7.5    ·    Mihomo 1.19.34", 12, MUTED, false);
         setContentView(scroll);
         render();
     }
