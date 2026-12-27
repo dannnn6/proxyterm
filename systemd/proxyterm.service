@@ -1,0 +1,43 @@
+[Unit]
+Description=ProxyTerm - Mihomo proxy core
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=proxyterm
+Group=proxyterm
+StateDirectory=proxyterm
+StateDirectoryMode=0700
+RuntimeDirectory=proxyterm
+RuntimeDirectoryMode=0700
+WorkingDirectory=/var/lib/proxyterm
+Environment=HOME=/var/lib/proxyterm
+Environment=SAFE_PATHS=/run/proxyterm
+UMask=0077
+ExecStartPre=/usr/local/bin/proxyterm recover
+ExecStartPre=/opt/proxyterm/mihomo -d /var/lib/proxyterm -f /etc/proxyterm/config.yaml -t
+ExecStart=/opt/proxyterm/mihomo -d /var/lib/proxyterm -f /etc/proxyterm/config.yaml
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=180s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

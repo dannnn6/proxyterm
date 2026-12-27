@@ -1,0 +1,9 @@
+[Unit]
+Description=ProxyTerm - restore unconfirmed network settings
+ConditionPathExists=/etc/proxyterm/settings-rollback.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/proxyterm rollback-settings
+TimeoutStartSec=300
+UMask=0077

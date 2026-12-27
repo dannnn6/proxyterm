@@ -1,0 +1,11 @@
+[Unit]
+Description=ProxyTerm - automatic network settings rollback
+
+[Timer]
+OnActiveSec=3min
+OnUnitInactiveSec=3min
+AccuracySec=1s
+Unit=proxyterm-settings-rollback.service
+
+[Install]
+WantedBy=timers.target

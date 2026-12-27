@@ -1,0 +1,30 @@
+[Unit]
+Description=ProxyTerm - refresh subscription through local proxy
+Requisite=proxyterm.service
+After=proxyterm.service
+
+[Service]
+Type=oneshot
+User=proxyterm
+Group=proxyterm
+StateDirectory=proxyterm
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/proxyterm
+Environment=HOME=/var/lib/proxyterm
+UMask=0077
+ExecStart=/usr/local/bin/proxyterm update
+TimeoutStartSec=180
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native

@@ -1,0 +1,11 @@
+[Unit]
+Description=ProxyTerm - periodic subscription refresh
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=6h
+RandomizedDelaySec=1min
+Unit=proxyterm-update.service
+
+[Install]
+WantedBy=timers.target

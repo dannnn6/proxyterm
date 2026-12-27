@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="550" viewBox="0 0 900 550" font-family="DejaVu Sans Mono,monospace" font-size="16" xml:space="preserve">
+<title>ProxyTerm · Пример главного экрана с тестовыми данными</title>
+<rect width="900" height="550" rx="14" fill="#101b29"/>
+<text x="29" y="27" fill="#91a8c4" font-size="13">SSH   /   proxyterm tui</text>
+<text x="870" y="27" fill="#91a8c4" text-anchor="end" font-size="13">демонстрационные данные</text>
+<text fill="#dce8f5" x="20" y="65" textLength="270" lengthAdjust="spacingAndGlyphs"> ProxyTerm 0.7.0  │  Mihomo</text>
+<text fill="#86e6ab" x="20" y="88" textLength="180" lengthAdjust="spacingAndGlyphs"> ● ПРОКСИ РАБОТАЕТ</text>
+<rect fill="#84e0ce" rx="3" x="30" y="118" width="110" height="22"/>
+<text fill="#0b1720" x="30" y="134" textLength="110" lengthAdjust="spacingAndGlyphs"> 1 Главная </text>
+<text fill="#95aac5" x="150" y="134" textLength="110" lengthAdjust="spacingAndGlyphs"> 2 Серверы </text>
+<text fill="#95aac5" x="270" y="134" textLength="120" lengthAdjust="spacingAndGlyphs"> 3 Подписка </text>
+<text fill="#95aac5" x="400" y="134" textLength="150" lengthAdjust="spacingAndGlyphs"> 4 Диагностика </text>
+<text fill="#95aac5" x="560" y="134" textLength="130" lengthAdjust="spacingAndGlyphs"> 5 Настройки </text>
+<text fill="#36475d" x="20" y="157" textLength="850" lengthAdjust="spacingAndGlyphs">─────────────────────────────────────────────────────────────────────────────────────</text>
+<text fill="#dce8f5" x="20" y="180" textLength="190" lengthAdjust="spacingAndGlyphs"> Ядро: API доступен</text>
+<text fill="#dce8f5" x="20" y="203" textLength="460" lengthAdjust="spacingAndGlyphs"> Режим: Прокси · Авто · укажите порт в клиенте</text>
+<text fill="#dce8f5" x="20" y="226" textLength="210" lengthAdjust="spacingAndGlyphs"> Сервер: Amsterdam 01</text>
+<text fill="#dce8f5" x="20" y="249" textLength="380" lengthAdjust="spacingAndGlyphs"> SOCKS5 :18082  OK · HTTP 204 · 219 мс</text>
+<text fill="#dce8f5" x="20" y="272" textLength="380" lengthAdjust="spacingAndGlyphs"> HTTP   :18083  OK · HTTP 204 · 224 мс</text>
+<text fill="#dce8f5" x="20" y="295" textLength="400" lengthAdjust="spacingAndGlyphs"> Соединения: 4   ↓ 6.8 МиБ   ↑ 340.8 КиБ</text>
+<text fill="#36475d" x="20" y="318" textLength="850" lengthAdjust="spacingAndGlyphs">─────────────────────────────────────────────────────────────────────────────────────</text>
+<text fill="#dce8f5" x="20" y="341" textLength="120" lengthAdjust="spacingAndGlyphs">   Отключить</text>
+<text fill="#dce8f5" x="20" y="364" textLength="240" lengthAdjust="spacingAndGlyphs">   Проверить подключение</text>
+<text fill="#dce8f5" x="20" y="387" textLength="310" lengthAdjust="spacingAndGlyphs">   Автоматический выбор сервера</text>
+<text fill="#dce8f5" x="20" y="410" textLength="250" lengthAdjust="spacingAndGlyphs">   Выбрать сервер вручную</text>
+<rect fill="#84e0ce" rx="3" x="20" y="417" width="220" height="22"/>
+<text fill="#0b1720" x="20" y="433" textLength="220" lengthAdjust="spacingAndGlyphs"> ▶ Проверка маршрута →</text>
+<text fill="#36475d" x="20" y="479" textLength="850" lengthAdjust="spacingAndGlyphs">─────────────────────────────────────────────────────────────────────────────────────</text>
+<text fill="#dce8f5" x="20" y="502" textLength="190" lengthAdjust="spacingAndGlyphs"> Проверка завершена</text>
+<text fill="#dce8f5" x="20" y="525" textLength="750" lengthAdjust="spacingAndGlyphs"> ←→/Tab меню  ↑↓ действие  Enter выполнить  C вкл/выкл  P проверка  Q выход</text>
+</svg>
