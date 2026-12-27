@@ -25,7 +25,7 @@ import zipfile
 from system_proxy import SystemProxy, SystemProxyError
 
 
-VERSION = "0.7.3"
+VERSION = "0.7.4"
 CORE = "v1.19.36"
 REPO = "MetaCubeX/mihomo"
 MAX_PROFILE = 2 * 1024 * 1024

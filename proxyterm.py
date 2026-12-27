@@ -29,7 +29,7 @@ import time
 import uuid
 from urllib.parse import quote, urlsplit
 
-VERSION = "0.7.3"
+VERSION = "0.7.4"
 STATE = Path("/var/lib/proxyterm")
 CONFIG = Path("/etc/proxyterm")
 SOCKET = Path("/run/proxyterm/mihomo.sock")

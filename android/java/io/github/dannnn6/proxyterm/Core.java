@@ -18,12 +18,10 @@ import java.net.URL;
 import javax.net.ssl.HttpsURLConnection;
 import java.util.List;
 import java.util.UUID;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Launch the verified APK binary. Manage it via an authenticated loopback controller. */
 final class Core {
-    private static final String TEST_URL = "https://www.google.com/generate_204";
     private static final String PROBE =
             "/proxies/Route/delay?timeout=7000&url=https%3A%2F%2Fwww.google.com%2Fgenerate_204";
 
@@ -73,35 +71,6 @@ final class Core {
         bin = new File(context.getApplicationInfo().nativeLibraryDir);
     }
 
-    private static JSONObject config(boolean vpn, int port) throws Exception {
-        JSONObject provider = new JSONObject().put("type", "file")
-                .put("path", "./subscription.txt")
-                .put("health-check", new JSONObject().put("enable", true)
-                        .put("url", TEST_URL).put("interval", 300));
-        JSONObject route = new JSONObject().put("name", "Route").put("type", "url-test")
-                .put("url", TEST_URL).put("interval", 300).put("empty-fallback", "REJECT")
-                .put("use", new JSONArray().put("subscription"));
-        JSONObject config = new JSONObject().put("mode", "rule").put("log-level", "info")
-                .put("allow-lan", false).put("ipv6", false).put("find-process-mode", "off")
-                .put("proxy-providers", new JSONObject().put("subscription", provider))
-                .put("proxy-groups", new JSONArray().put(route))
-                .put("rules", new JSONArray().put("MATCH,Route"));
-        if (vpn) {
-            config.put("tun", new JSONObject().put("enable", true).put("stack", "gvisor")
-                    .put("file-descriptor", 3).put("mtu", 1500).put("auto-route", false)
-                    .put("auto-detect-interface", false)
-                    .put("dns-hijack", new JSONArray().put("any:53").put("tcp://any:53")));
-        } else {
-            config.put("mixed-port", port);
-        }
-        config.put("dns", new JSONObject().put("enable", true).put("ipv6", false)
-                .put("enhanced-mode", "redir-host").put("respect-rules", true)
-                .put("nameserver", new JSONArray().put("https://1.1.1.1/dns-query")
-                        .put("https://8.8.8.8/dns-query"))
-                .put("proxy-server-nameserver", new JSONArray().put("system")));
-        return config;
-    }
-
     void launch(List<String> nodes, int choice, int port, ParcelFileDescriptor tun) throws Exception {
         stage = "проверка профиля и порта";
         if (nodes.isEmpty() || choice < 0 || choice > nodes.size() || port < 1024 || port > 65535)
@@ -113,9 +82,8 @@ final class Core {
             if (closed) throw new IOException("Cancelled");
             stage = "запись конфигурации";
             Profiles.write(new AtomicFile(new File(home, "subscription.txt")), active + "\n");
-            JSONObject cfg = config(tun != null, port)
-                    .put("external-controller", "127.0.0.1:0").put("secret", controller.secret);
-            Profiles.write(new AtomicFile(new File(home, "config.yaml")), cfg.toString());
+            Profiles.write(new AtomicFile(new File(home, "config.yaml")),
+                    CoreConfig.render(tun != null, port, controller.secret));
             stage = "запуск загрузчика Mihomo";
             Journal.add("Конфигурация сохранена · запускаем Mihomo");
             ProcessBuilder builder = new ProcessBuilder(new File(bin, "liblaunch.so").getPath(),
@@ -205,7 +173,7 @@ final class Core {
         if (!listenerReady()) throw new IOException("Listener unavailable");
         if (proxy == null) return get(PROBE, 9000).getInt("delay");
         long start = android.os.SystemClock.elapsedRealtime();
-        HttpsURLConnection conn = (HttpsURLConnection) new URL(TEST_URL)
+        HttpsURLConnection conn = (HttpsURLConnection) new URL(CoreConfig.TEST_URL)
                 .openConnection(new Proxy(Proxy.Type.HTTP, proxy));
         conn.setConnectTimeout(7000);
         conn.setReadTimeout(7000);

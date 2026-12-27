@@ -11,7 +11,7 @@ import java.util.UUID;
 
 /** One instance per child. Only direct, non-redirecting HTTP to its loopback API. */
 final class Controller {
-    final String secret = UUID.randomUUID().toString();
+    final UUID secret = UUID.randomUUID();
     private volatile int port;
 
     void listening(int port) {

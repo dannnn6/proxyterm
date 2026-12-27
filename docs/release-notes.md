@@ -1,21 +1,21 @@
-## ProxyTerm 0.7.3 · Linux, Windows и Android Preview
+## ProxyTerm 0.7.4 · Linux, Windows и Android Preview
 
-В Android Preview больше не нужен файл api.sock для связи с Mihomo. Локальный API использует случайный порт и секрет. В разделе «Диагностика» можно скопировать журнал последней попытки запуска без ссылок подписки. Экран подключения показывает скорость и число соединений. «Проверить IP через узел» отправляет запрос к ipify через выбранный маршрут.
+В Android Preview исправлена ошибка запуска Mihomo с кодом 1. В режимах VPN и локального прокси приложение генерирует YAML без несовместимого экранирования путей и URL. В журнале появились подробности ошибок конфигурации. Сборка проверяет оба файла на Mihomo и запускает локальный SOCKS5 с тестовым профилем на Linux.
 
 Сохраните источник профиля перед удалением старой preview. После установки импортируйте профиль заново. Если подключение прервётся, откройте «Диагностика» и скопируйте журнал. Работа на конкретном телефоне требует проверки.
 
 Для Linux и Windows функциональность не менялась.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.3/get.sh | bash -s -- server
+curl -fsSL https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.4/get.sh | bash -s -- server
 ```
 
-- **Linux SSH** — распакуйте `ProxyTerm-0.7.3-linux-x86_64.tar.gz` и запустите `sudo bash install.sh` из каталога архива. Для повторного входа используйте `sudo proxyterm tui`.
-- **Linux GUI** — установите `sudo apt install ./proxyterm-desktop_0.7.3_amd64.deb`.
-- **Windows x64** — распакуйте весь архив `ProxyTerm-0.7.3-windows-x64.zip`, запустите `ProxyTerm.exe`. Подписи Authenticode нет.
+- **Linux SSH** — распакуйте `ProxyTerm-0.7.4-linux-x86_64.tar.gz` и запустите `sudo bash install.sh` из каталога архива. Для повторного входа используйте `sudo proxyterm tui`.
+- **Linux GUI** — установите `sudo apt install ./proxyterm-desktop_0.7.4_amd64.deb`.
+- **Windows x64** — распакуйте весь архив `ProxyTerm-0.7.4-windows-x64.zip`, запустите `ProxyTerm.exe`. Подписи Authenticode нет.
 - **Android 9+ ARM64** — экспериментальный APK. Подпись preview может измениться между выпусками. При смене ключа потребуется удалить прежнюю preview-версию вместе с её данными. VPN рассчитан на IPv4.
 - **SHA256SUMS** — суммы файлов выпуска. Архив `mihomo-1.19.34-source.tar.gz` содержит изменённое ядро Android в исходном виде.
 
 Настольные приложения используют отдельный профиль. Только Linux-служба автоматически обновляет подписку. Проверить конкретный сайт можно из TUI через «Диагностика → Проверка маршрута». Перед включением TUN на сервере подготовьте доступ к независимой консоли.
 
-[Инструкции](https://github.com/dannnn6/proxyterm/blob/v0.7.3/README.md) · [Модель безопасности](https://github.com/dannnn6/proxyterm/blob/v0.7.3/SECURITY.md)
+[Инструкции](https://github.com/dannnn6/proxyterm/blob/v0.7.4/README.md) · [Модель безопасности](https://github.com/dannnn6/proxyterm/blob/v0.7.4/SECURITY.md)

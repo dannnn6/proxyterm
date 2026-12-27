@@ -25,7 +25,35 @@ public final class JournalTest {
         require(ports.size() == 1 && ports.get(0) == expected);
     }
 
+    private static void checkConfig(String detail, String expected) throws InterruptedException {
+        Journal.clear();
+        String text = INFO + "Start initial configuration in progress\"\n"
+                + INFO.replace("info", "fatal") + "Parse config error: " + detail
+                + " https://example.invalid/SYNTHETIC\"\n";
+        Thread reader = Journal.watch(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)), null);
+        reader.join(3000);
+        require(!reader.isAlive());
+        require(Journal.failure().equals(expected));
+        String log = Journal.snapshot();
+        require(log.contains("проверка параметров конфигурации"));
+        require(log.endsWith("Mihomo · " + expected) && !log.contains("Mihomo · Mihomo"));
+        require(!log.contains("SYNTHETIC") && !log.contains("example.invalid"));
+    }
+
     public static void main(String[] args) throws Exception {
+        checkConfig("yaml: line 7: found unknown escape character", "YAML · ошибка экранирования · строка 7");
+        checkConfig("yaml: unmarshal errors:\\n  line 14: cannot unmarshal !!str SYNTHETIC into int",
+                "YAML · неверный тип значения · строка 14");
+        checkConfig("yaml: line 123456789: syntax error", "YAML · ошибка синтаксиса");
+        checkConfig("parse proxy provider SYNTHETIC error: path is not subpath of home directory or SAFE_PATHS",
+                "Файл вне разрешённого каталога");
+        checkConfig("open /private/SYNTHETIC: permission denied", "Не удалось прочитать конфигурацию · доступ запрещён");
+        checkConfig("stat /private/SYNTHETIC: no such file or directory", "Файл конфигурации не найден");
+        checkConfig("parse proxy provider SYNTHETIC error: bad type", "Ошибка источника списка серверов");
+        checkConfig("proxy group[0]: SYNTHETIC", "Ошибка группы серверов");
+        checkConfig("DNS NameServer[0] format error: SYNTHETIC", "Ошибка настройки DNS");
+        checkConfig("invalid tun stack SYNTHETIC", "Ошибка параметров TUN");
+        checkConfig("opaque SYNTHETIC line 45: abc", "Конфигурация отклонена");
         checkPorts("ignored " + API + "10\n"
                 + INFO + "user input " + API + "11\"\n"
                 + INFO.replace("info", "error") + API + "12\"\n"

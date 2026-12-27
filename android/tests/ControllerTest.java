@@ -43,7 +43,7 @@ public final class ControllerTest {
             } catch (IOException expected) {
                 // No Route, no direct fallback.
             }
-            if (Journal.snapshot().contains(controller.secret)) throw new AssertionError("Secret in log");
+            if (Journal.snapshot().contains(controller.secret.toString())) throw new AssertionError("Secret in log");
             System.out.println("Mihomo controller smoke test passed");
         } finally {
             child.destroyForcibly().waitFor(5, TimeUnit.SECONDS);

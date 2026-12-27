@@ -19,6 +19,8 @@ final class Journal {
     private static final Pattern API = Pattern.compile("(?:" + LISTEN
             + "|time=\"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
             + "(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})\" level=info msg=\"" + LISTEN + "\")\\r?");
+    private static final Pattern YAML_LINE = Pattern.compile(
+            "^yaml: (?:unmarshal errors:\\\\n +)?line ([1-9][0-9]{0,3}):");
     private static final ArrayDeque<String> lines = new ArrayDeque<>();
     private static long attempt;
     private static String lastFailure = "";
@@ -76,6 +78,38 @@ final class Journal {
         }
     }
 
+    /** Parse only known diagnostics. The original error may quote the entire profile. */
+    private static String configFailure(String message) {
+        String detail = message.substring(message.indexOf(':') + 1).trim().toLowerCase(Locale.ROOT);
+        if (detail.startsWith("yaml:")) {
+            Matcher line = YAML_LINE.matcher(detail);
+            String where = line.find() ? " · строка " + Integer.parseInt(line.group(1)) : "";
+            if (detail.contains("unknown escape"))
+                return "YAML · ошибка экранирования" + where;
+            if (detail.contains("cannot unmarshal"))
+                return "YAML · неверный тип значения" + where;
+            if (detail.contains("already defined"))
+                return "YAML · повторяющийся ключ" + where;
+            return "YAML · ошибка синтаксиса" + where;
+        }
+        if (detail.contains("path is not subpath of home directory"))
+            return "Файл вне разрешённого каталога";
+        if (detail.contains("no such file or directory")) return "Файл конфигурации не найден";
+        if (detail.startsWith("configuration file") && detail.contains("is empty"))
+            return "Пустая конфигурация";
+        if (detail.startsWith("open ") || detail.startsWith("read ") || detail.startsWith("stat "))
+            return "Не удалось прочитать конфигурацию";
+        if (detail.contains("proxy provider")) return "Ошибка источника списка серверов";
+        if (detail.contains("proxy group")) return "Ошибка группы серверов";
+        if (detail.startsWith("proxy ")) return "Ошибка параметров узла";
+        if (detail.startsWith("rules[") || detail.startsWith("rule["))
+            return "Ошибка правил маршрутизации";
+        if (detail.contains("dns") || detail.contains("nameserver")) return "Ошибка настройки DNS";
+        if (detail.startsWith("tun ") || detail.contains("tun stack") || detail.contains("file-descriptor"))
+            return "Ошибка параметров TUN";
+        return "Конфигурация отклонена";
+    }
+
     private static synchronized boolean record(long session, String line, IntConsumer onApi) {
         if (session != attempt) return false;
         if (onApi != null) {
@@ -92,7 +126,10 @@ final class Journal {
         int marker = line.indexOf(" msg=\"");
         String message = marker < 0 ? line : line.substring(marker + 6);
         String error;
-        if (message.startsWith("Initial configuration complete")) {
+        if (message.startsWith("Start initial configuration in progress")) {
+            add("Mihomo · проверка параметров конфигурации");
+            return false;
+        } else if (message.startsWith("Initial configuration complete")) {
             add("Mihomo · конфигурация загружена");
             return false;
         } else if (message.startsWith("Mixed(http+socks) proxy listening at:")) {
@@ -110,7 +147,7 @@ final class Journal {
         } else if (message.startsWith("initial proxy provider ")) {
             error = "Не удалось загрузить список серверов";
         } else if (message.startsWith("Parse config error:") || message.startsWith("Initial configuration error:")) {
-            error = "Mihomo отклонил конфигурацию";
+            error = configFailure(message);
         } else if (message.startsWith("Initial configuration directory error:")) {
             error = "Каталог конфигурации недоступен";
         } else if (message.startsWith("CANNOT LINK EXECUTABLE")) {
