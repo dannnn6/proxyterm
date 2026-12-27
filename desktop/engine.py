@@ -8,6 +8,7 @@ import contextlib
 import gzip
 import hashlib
 import io
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -21,14 +22,17 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 import zipfile
 
+from system_proxy import SystemProxy, SystemProxyError
 
-VERSION = "0.7.1"
+
+VERSION = "0.7.2"
 CORE = "v1.19.36"
 REPO = "MetaCubeX/mihomo"
 MAX_PROFILE = 2 * 1024 * 1024
 MAX_ARCHIVE = 64 * 1024 * 1024
 MAX_CORE = 128 * 1024 * 1024
 TEST_URL = "https://www.google.com/generate_204"
+IP_URL = "https://api64.ipify.org"
 LINUX_SHA = "5777e4707c64d3b49767509e052783345353d676df04652c50ac4795526f2f0d"
 PROTO = {"ss", "vmess", "vless", "trojan", "hysteria2", "hy2", "tuic"}
 CRYPT5_HINT = ("Crypt5 не поддерживается. Попросите у провайдера обычную HTTPS-ссылку "
@@ -196,11 +200,15 @@ def config(pair):
     }
 
 
-def probe(protocol, port):
+def curl_command(protocol, port):
     binary = Path(os.environ["SystemRoot"]) / "System32/curl.exe" if WINDOWS else Path("/usr/bin/curl")
-    command = [str(binary), "--disable", "--noproxy", "", "--proxy", f"{protocol}://127.0.0.1:{port}",
-               "--proto", "=https", "--max-time", "10", "--silent", "--output", os.devnull,
-               "--write-out", "%{http_code} %{time_total}", TEST_URL]
+    return [str(binary), "--disable", "--noproxy", "", "--proxy", f"{protocol}://127.0.0.1:{port}",
+            "--proto", "=https", "--max-time", "10", "--silent"]
+
+
+def probe(protocol, port):
+    command = curl_command(protocol, port) + ["--output", os.devnull,
+                                              "--write-out", "%{http_code} %{time_total}", TEST_URL]
     try:
         proc = subprocess.run(command, capture_output=True, timeout=13, check=False, **OPTIONS)
         code, elapsed = proc.stdout.decode("ascii").split()
@@ -209,6 +217,43 @@ def probe(protocol, port):
         return f"HTTP {int(code)} · {round(float(elapsed) * 1000)} мс"
     except (OSError, ValueError, subprocess.SubprocessError):
         return "Проверьте curl"
+
+
+def egress_ip(protocol, port):
+    """Request only via the specified local proxy. Never return arbitrary server text."""
+    command = curl_command(protocol, port) + ["--fail", "--max-filesize", "64",
+                                             "--write-out", "\n%{http_code}", IP_URL]
+    try:
+        proc = subprocess.run(command, capture_output=True, timeout=13, check=False, **OPTIONS)
+        body, _, code = proc.stdout.rpartition(b"\n")
+        if proc.returncode or code != b"200" or len(body) > 64 or b"%" in body:
+            return None
+        ip = ipaddress.ip_address(body.decode("ascii").strip())
+        if ip.is_global and not ip.is_multicast and not ip.is_reserved:
+            return str(ip)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+@contextlib.contextmanager
+def instance_lock(base):
+    """Only one Windows process may claim or recover this user's proxy settings."""
+    if not WINDOWS:
+        yield
+        return
+    import msvcrt
+    with (base / "desktop.lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            raise ClientError("ProxyTerm уже открыт или файл блокировки недоступен.") from None
+        try:
+            yield
+        finally:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 class Engine:
@@ -224,6 +269,8 @@ class Engine:
         self.prefs = self.base / "ports.json"
         self.process = None
         self.session = None
+        self.system = SystemProxy(self.base)
+        self.managed = False
         self.links = []
         self.pair = (28082, 28083)
         with contextlib.suppress(ClientError, OSError, ValueError, TypeError):
@@ -259,7 +306,7 @@ class Engine:
         self.links = values
         return f"Импортировано узлов · {len(values)}"
 
-    def start(self, pair, index):
+    def start(self, pair, index, use_system=False):
         if self.running:
             raise ClientError("Прокси уже запущен.")
         self.stop()
@@ -293,9 +340,17 @@ class Engine:
                 except OSError:
                     time.sleep(0.10)
                     continue
-                write_atomic(self.prefs, json.dumps(pair).encode())
                 self.pair = pair
-                return self.check()
+                checks = self.check()
+                if use_system:
+                    if not self.running or not all(item.startswith("HTTP 204 ") for item in checks):
+                        raise ClientError("Проверка HTTPS не пройдена. Системный прокси Windows не включён.")
+                    self.managed = True
+                    self.system.enable(pair[1])
+                    if not self.system.active() or not self.running:
+                        raise ClientError("Не удалось подтвердить системный прокси Windows.")
+                write_atomic(self.prefs, json.dumps(pair).encode())
+                return checks
             raise ClientError("Порты не открылись за 8 секунд.")
         except Exception:
             self.stop()
@@ -307,7 +362,22 @@ class Engine:
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             return tuple(pool.map(probe, ("socks5h", "http"), self.pair))
 
-    def stop(self):
+    def check_ips(self):
+        if not self.running:
+            raise ClientError("Запустите локальный прокси.")
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            return tuple(pool.map(egress_ip, ("socks5h", "http"), self.pair))
+
+    def stop(self, force=False):
+        warning = None
+        if self.managed:
+            try:
+                self.system.restore()
+            except SystemProxyError as error:
+                if error.retryable and not force:
+                    raise
+                warning = error
+            self.managed = False
         if self.running:
             with contextlib.suppress(ProcessLookupError):
                 self.process.terminate()
@@ -320,4 +390,6 @@ class Engine:
         if self.session:
             self.session.cleanup()
             self.session = None
+        if warning and not force:
+            raise warning
         return "Прокси остановлен"

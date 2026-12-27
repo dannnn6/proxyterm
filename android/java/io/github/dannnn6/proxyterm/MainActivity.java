@@ -156,7 +156,7 @@ public final class MainActivity extends Activity {
                         }).show());
         port = button(settings, "", this::editPort);
         note = label(settings, "", 14, MUTED, false);
-        label(body, "ProxyTerm 0.7.1    ·    Mihomo 1.19.34", 12, MUTED, false);
+        label(body, "ProxyTerm 0.7.2    ·    Mihomo 1.19.34", 12, MUTED, false);
         setContentView(scroll);
         render();
     }

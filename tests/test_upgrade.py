@@ -12,7 +12,7 @@ SOURCE = Path(__file__).resolve().parents[1]
 
 class Upgrades(unittest.TestCase):
     def test_supported_versions_and_repeat_install(self):
-        for version in ("0.5.0", "0.5.1", "0.6.0", "0.7.0"):
+        for version in ("0.5.0", "0.5.1", "0.6.0", "0.7.0", "0.7.1"):
             with self.subTest(version=version), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)
                 binary = root / "bin"
@@ -35,7 +35,7 @@ class Upgrades(unittest.TestCase):
                 settings = config / "settings.json"
                 settings.write_text('{"http_port": 19999}')
                 file = config / "installation-id"
-                if version == "0.7.0":
+                if version in ("0.7.0", "0.7.1"):
                     existing = str(uuid.uuid4())
                     file.write_text(existing)
                     file.chmod(0o640)
@@ -46,7 +46,7 @@ class Upgrades(unittest.TestCase):
                     self.assertEqual(target.read_bytes(), (SOURCE / "proxyterm.py").read_bytes())
                     self.assertEqual((binary / f"proxyterm-v{version}.bak").read_text(), original)
                     self.assertEqual(settings.read_text(), '{"http_port": 19999}')
-                    if version == "0.7.0":
+                    if version in ("0.7.0", "0.7.1"):
                         self.assertEqual(file.read_text(), existing)
                     self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o640)
                     if attempt == 0:

@@ -7,10 +7,12 @@ import queue
 import sys
 import tempfile
 import threading
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from engine import CORE, CRYPT5_HINT, VERSION, WINDOWS, ClientError, Engine, label, ports
+from engine import CORE, CRYPT5_HINT, VERSION, WINDOWS, ClientError, Engine, instance_lock, label, ports
+from system_proxy import SystemProxyError
 
 
 BG = "#101722"
@@ -24,6 +26,8 @@ YELLOW = "#f4c578"
 ERROR = "#ff9e95"
 FONT = "Segoe UI" if WINDOWS else "DejaVu Sans"
 MONO = "Consolas" if WINDOWS else "DejaVu Sans Mono"
+SYSTEM_MODE = "Системный прокси Windows"
+LOCAL_MODE = "Ручной прокси приложений"
 
 
 def frame(parent, color=PANEL):
@@ -61,12 +65,13 @@ class Desktop:
         self.busy = False
         self.closing = False
         self.events = queue.SimpleQueue()
-        self.previous_state = None
+        self.failed_child = None
         self.verified = 0
+        self.next_system_check = 0
         self.root.title("ProxyTerm Desktop")
         self.root.configure(bg=BG)
-        self.root.geometry("1020x690")
-        self.root.minsize(910, 625)
+        self.root.geometry("1020x700")
+        self.root.minsize(910, 660)
         self.root.protocol("WM_DELETE_WINDOW", self.exit)
         style = ttk.Style(root)
         style.theme_use("clam")
@@ -81,24 +86,31 @@ class Desktop:
         root.option_add("*TCombobox*Listbox.font", (FONT, 10))
 
         body = frame(root, BG)
-        body.pack(fill="both", expand=True, padx=27, pady=23)
+        body.pack(fill="both", expand=True, padx=24, pady=16)
         header = frame(body, BG)
-        header.pack(fill="x", pady=(0, 20))
+        header.pack(fill="x", pady=(0, 12))
         caption(header, "ProxyTerm", 19, bold=True).pack(side="left")
         caption(header, "  /  Desktop", 13, color=MUTED).pack(side="left", pady=(6, 0))
         caption(header, f"v{VERSION}", 10, color=MUTED, mono=True).pack(side="right")
+        self.mode = ttk.Combobox(header, state="readonly", font=(FONT, 10), width=29,
+                                 values=(SYSTEM_MODE, LOCAL_MODE) if WINDOWS else (LOCAL_MODE,))
+        self.mode.pack(side="right", padx=12)
+        self.mode.current(0)
+        self.mode.bind("<<ComboboxSelected>>", lambda _: self.refresh())
+        caption(header, "Режим", color=MUTED).pack(side="right")
 
         hero = frame(body, "#183441")
         hero.pack(fill="x")
         self.toggle = button(hero, "Подключить", self.toggle_core, primary=True)
         self.toggle.pack(side="right", padx=22, ipadx=16, ipady=5)
-        self.status = caption(hero, "Отключено", 20, bold=True)
-        self.status.pack(anchor="w", padx=21, pady=(17, 7))
-        self.detail = caption(hero, "Прокси для приложений на этом компьютере", color=MUTED)
-        self.detail.pack(anchor="w", padx=21, pady=(0, 18))
+        self.status = caption(hero, "Отключено", 17, bold=True)
+        self.status.pack(anchor="w", padx=21, pady=(13, 5))
+        self.detail = caption(hero, "", color=MUTED)
+        self.detail.configure(wraplength=575)
+        self.detail.pack(anchor="w", padx=21, pady=(0, 13))
 
         area = frame(body, BG)
-        area.pack(fill="both", expand=True, pady=16)
+        area.pack(fill="both", expand=True, pady=12)
         area.grid_columnconfigure(0, weight=1, uniform="column")
         area.grid_columnconfigure(1, weight=1, uniform="column")
         area.grid_rowconfigure(0, weight=1)
@@ -119,6 +131,20 @@ class Desktop:
         self.tell("Установите Mihomo и импортируйте профиль." if not engine.core.is_file()
                   else "Проверка соединения выполняется при каждом запуске.")
         self.root.after(150, self.tick)
+
+    def recover_proxy(self):
+        """Only for a real session after acquiring the instance lock."""
+        try:
+            if self.engine.system.recover():
+                self.tell("Восстановлены настройки прокси Windows после предыдущего запуска.", YELLOW)
+        except SystemProxyError as error:
+            if error.retryable:
+                self.mode.configure(values=(LOCAL_MODE,))
+                self.mode.current(0)
+                self.refresh()
+                self.tell(f"{error} Доступен ручной режим. Проверьте прокси Windows и перезапустите ProxyTerm.", ERROR)
+            else:
+                self.tell(str(error), YELLOW)
 
     def build_profile(self, parent):
         card = frame(parent)
@@ -149,9 +175,10 @@ class Desktop:
         card = frame(parent)
         card.pack(fill="both", expand=True, padx=20, pady=18)
         caption(card, "Локальные порты", 14, bold=True).pack(anchor="w")
-        caption(card, "Адрес для приложений · 127.0.0.1", color=MUTED).pack(anchor="w", pady=(16, 6))
+        caption(card, "Адрес для приложений · 127.0.0.1", color=MUTED).pack(anchor="w", pady=(9, 3))
         self.entries = []
         self.results = []
+        self.addresses = []
         self.copy_buttons = []
         for i, protocol in enumerate(("SOCKS5", "HTTP")):
             row = frame(card)
@@ -163,15 +190,22 @@ class Desktop:
             value.insert(0, str(self.engine.pair[i]))
             value.pack(side="right", padx=9, ipady=2)
             result = caption(card, "Нет проверки", 9, color=MUTED)
-            result.pack(anchor="w", pady=(4, 8))
+            result.pack(anchor="w", pady=(3, 0))
+            address = caption(card, "IP не проверен", 9, color=MUTED, mono=True)
+            address.pack(anchor="w", pady=(1, 4))
+            self.addresses.append(address)
             self.entries.append(value)
             self.results.append(result)
             self.copy_buttons.append(copy)
-        self.test = button(card, "Проверить оба порта", lambda: self.run("Проверка HTTPS…", self.engine.check))
-        self.test.pack(fill="x", pady=(3, 10))
-        hint = caption(card, "Укажите прокси в нужном приложении. Закрытие окна остановит оба порта.", 9, color=MUTED)
-        hint.configure(wraplength=335)
-        hint.pack(side="bottom", anchor="w")
+        actions = frame(card)
+        actions.pack(fill="x", pady=(4, 7))
+        self.test = button(actions, "Тест HTTPS", lambda: self.run("Проверка HTTPS…", self.engine.check))
+        self.test.pack(side="left", fill="x", expand=True, padx=(0, 7))
+        self.test_ip = button(actions, "Внешний IP", lambda: self.run("Запрос через оба порта…", self.engine.check_ips))
+        self.test_ip.pack(side="left", fill="x", expand=True)
+        hint = caption(card, "HTTP 204 проверяет запрос к Google. «Внешний IP» обращается к ipify через каждый порт.", 9, color=MUTED)
+        hint.configure(wraplength=340)
+        hint.pack(anchor="w")
 
     def tell(self, text, color=MUTED):
         self.note.config(text=text, fg=color)
@@ -216,7 +250,7 @@ class Desktop:
         self.tell(f"Скопировано · {address}", MINT)
 
     def toggle_core(self):
-        if self.engine.running:
+        if self.engine.running or self.engine.managed:
             self.run("Остановка…", self.engine.stop)
             return
         try:
@@ -224,32 +258,58 @@ class Desktop:
         except ClientError as error:
             self.tell(str(error), ERROR)
             return
-        self.run("Запуск ядра и проверка HTTPS…", self.engine.start, pair, self.node.current() - 1)
+        self.run("Запуск ядра и проверка HTTPS…", self.engine.start, pair,
+                 self.node.current() - 1, self.mode.get() == SYSTEM_MODE)
 
     def refresh(self):
         running = self.engine.running
         installed = self.engine.core.is_file()
-        locked = self.busy or running
+        pending = self.engine.managed and not running
+        locked = self.busy or running or pending
         for widget in [self.input, self.add, self.load, *self.entries]:
             widget.configure(state="disabled" if locked else "normal")
         self.node.config(state="disabled" if locked or not self.engine.links else "readonly")
-        self.test.config(state="normal" if running and not self.busy else "disabled")
-        self.toggle.config(text="Отключить" if running else "Подключить",
-                           state="normal" if not self.busy and (running or (installed and self.engine.links)) else "disabled")
+        self.mode.config(state="disabled" if locked or not WINDOWS else "readonly")
+        for action in (self.test, self.test_ip):
+            action.config(state="normal" if running and not self.busy else "disabled")
+        self.toggle.config(text="Восстановить" if pending else "Отключить" if running else "Подключить",
+                           state="normal" if not self.busy and (running or pending or (installed and self.engine.links)) else "disabled")
         self.install.config(state="disabled" if locked else "normal",
                             text="Переустановить" if installed else "Установить ядро")
         self.core_label.config(fg=MINT if installed else MUTED)
         if not running:
             self.verified = 0
             self.status.config(text="Отключено", fg=TEXT)
-            self.detail.config(text="Прокси для приложений на этом компьютере")
+            self.detail.config(text=("После подключения Windows направит через прокси только совместимые приложения."
+                                     if self.mode.get() == SYSTEM_MODE else
+                                     "Укажите адрес и порт вручную в настройках браузера или приложения."))
             for result in self.results:
                 result.config(text="Нет проверки", fg=MUTED)
+            for address in self.addresses:
+                address.config(text="IP не проверен", fg=MUTED)
+            if pending:
+                self.status.config(text="Ядро остановлено", fg=YELLOW)
+                self.detail.config(text="Требуется восстановление настроек прокси Windows.")
         else:
-            title = ("Проверка не пройдена", "Доступен один порт", "Прокси работает")[self.verified]
-            self.status.config(text=title, fg=MINT if self.verified == 2 else YELLOW)
-            self.detail.config(text=self.node.get()[:48])
-        self.previous_state = running
+            self.show_scope()
+
+    def show_scope(self):
+        self.next_system_check = time.monotonic() + 3
+        title, detail = "Локальные порты открыты", "Укажите прокси в браузере вручную. Системные настройки не менялись."
+        good = self.verified == 2
+        if self.engine.managed:
+            try:
+                if self.engine.system.active():
+                    title = "Системный прокси Windows включён"
+                    detail = "Только приложения с системными настройками прокси. Это не VPN для всего трафика."
+                else:
+                    title = "Настройки Windows изменились"
+                    detail = "Локальные порты доступны. Проверьте системный прокси и настройки браузера."
+                    good = False
+            except SystemProxyError as error:
+                title, detail, good = "Не удалось проверить прокси Windows", str(error), False
+        self.status.config(text=title, fg=MINT if good else YELLOW)
+        self.detail.config(text=detail)
 
     def run(self, description, func, *args):
         if self.busy:
@@ -261,7 +321,7 @@ class Desktop:
         def worker():
             try:
                 self.events.put((func, func(*args), None))
-            except ClientError as error:
+            except (ClientError, SystemProxyError) as error:
                 self.events.put((func, None, str(error)))
             except Exception:
                 self.events.put((func, None, "Ошибка операции. Проверьте права на файлы и доступ к сети."))
@@ -278,6 +338,11 @@ class Desktop:
                 self.busy = False
                 if error:
                     self.tell(error, ERROR)
+                elif func == self.engine.check_ips:
+                    for widget, address in zip(self.addresses, result):
+                        widget.config(text=f"IP {address}" if address else "IP недоступен",
+                                      fg=MINT if address else YELLOW)
+                    self.tell("IP выхода каждого порта по данным ipify. Маршрут браузера проверяйте в самом браузере.")
                 elif isinstance(result, tuple):
                     self.verified = sum(value.startswith("HTTP 204 ") for value in result)
                     for widget, value in zip(self.results, result):
@@ -286,13 +351,30 @@ class Desktop:
                 else:
                     if func == self.engine.import_profile:
                         self.populate()
-                    self.tell(result, MINT)
+                    if func == self.engine.stop:
+                        self.tell("Прокси остановлен. Отключите ручные настройки браузера, если они указывают на эти порты.")
+                    else:
+                        self.tell(result, MINT)
                 self.refresh()
-        elif self.previous_state != self.engine.running:
-            self.refresh()
-            self.tell("Ядро неожиданно завершило работу.", ERROR)
+        if (not self.busy and not self.closing and self.engine.process
+                and self.engine.process is not self.failed_child and not self.engine.running):
+            self.failed_child = self.engine.process
+            self.run("Ядро остановилось. Восстановление настроек…", self.cleanup_crash)
+        elif not self.busy and self.engine.running and self.engine.managed and time.monotonic() >= self.next_system_check:
+            self.show_scope()
         if self.closing:
             if not self.busy:
+                try:
+                    self.engine.stop()
+                except SystemProxyError as error:
+                    if error.retryable:
+                        if not messagebox.askyesno("Системный прокси", f"{error}\n\nПри выходе интернет может стать недоступен. Всё равно закрыть?"):
+                            self.closing = False
+                            self.root.after(150, self.tick)
+                            return
+                        self.engine.stop(force=True)
+                    else:
+                        messagebox.showwarning("Системный прокси", str(error))
                 self.root.destroy()
                 return
             self.tell("Закрытие после завершения текущей операции…", YELLOW)
@@ -300,6 +382,10 @@ class Desktop:
 
     def exit(self):
         self.closing = True
+
+    def cleanup_crash(self):
+        self.engine.stop()
+        raise ClientError("Ядро неожиданно завершило работу. Проверьте профиль и повторите подключение.")
 
 
 def self_test():
@@ -314,8 +400,8 @@ def self_test():
             root.update()
             root.update_idletasks()
             controls = {key: getattr(app, key) for key in
-                        ("toggle", "input", "node", "add", "load", "install", "test", "note")}
-            for index, widget in enumerate(app.entries + app.copy_buttons):
+                        ("toggle", "input", "node", "add", "load", "install", "test", "test_ip", "mode", "note")}
+            for index, widget in enumerate(app.entries + app.copy_buttons + app.addresses):
                 controls[f"endpoint-{index}"] = widget
             missing = [k for k, w in controls.items() if not w.winfo_ismapped() or w.winfo_width() <= 1]
             if missing:
@@ -324,6 +410,8 @@ def self_test():
                 raise RuntimeError("Unexpected initial profile or ports")
             if str(app.toggle.cget("state")) != "disabled":
                 raise RuntimeError("Connect enabled without a profile")
+            if app.mode.get() != (SYSTEM_MODE if WINDOWS else LOCAL_MODE) or engine.managed:
+                raise RuntimeError("Unexpected system proxy mode")
             actual, required = app.note.winfo_height(), app.note.winfo_reqheight()
             if actual < required:
                 raise RuntimeError(f"Clipped notice: {actual} of {required} pixels")
@@ -356,10 +444,18 @@ def main():
         root.destroy()
         return
     try:
-        Desktop(root, engine)
-        root.mainloop()
-    finally:
-        engine.stop()
+        with instance_lock(engine.base):
+            app = Desktop(root, engine)
+            app.recover_proxy()
+            try:
+                root.mainloop()
+            finally:
+                if engine.process or engine.managed:
+                    engine.stop(force=True)
+    except (OSError, ClientError) as error:
+        messagebox.showerror("ProxyTerm", str(error) if isinstance(error, ClientError) else "Ошибка каталога данных.")
+        root.destroy()
+        return 1
 
 
 if __name__ == "__main__":

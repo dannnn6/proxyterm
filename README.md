@@ -12,10 +12,10 @@
 Для сервера нужны x86-64, systemd, Python 3.10+ и права sudo. Основная целевая среда — Ubuntu 24.04. Подготовьте обычную HTTPS-ссылку на подписку. Скрипт загружает пакет выпуска и сверяет SHA-256. Перед запуском можно [просмотреть установщик](get.sh).
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.1/get.sh | bash -s -- server
+curl -fsSL https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.2/get.sh | bash -s -- server
 ```
 
-Скрипт предложит порты, скрытый ввод ссылки и при необходимости локальный прокси для первой загрузки. Ядро Mihomo устанавливается после сверки SHA-256. Служба запускается от отдельного пользователя `proxyterm`. Повторный запуск обновляет поддерживаемые установки 0.5.0, 0.5.1, 0.6.0 и 0.7.0.
+Скрипт предложит порты, скрытый ввод ссылки и при необходимости локальный прокси для первой загрузки. Ядро Mihomo устанавливается после сверки SHA-256. Служба запускается от отдельного пользователя `proxyterm`. Повторный запуск обновляет поддерживаемые установки 0.5.0, 0.5.1, 0.6.0, 0.7.0 и 0.7.1.
 
 В следующий раз откройте **`sudo proxyterm tui`**. Для начала выберите сервер или оставьте автоматический режим, нажмите **P** для проверки. Укажите в своём приложении **SOCKS5 `127.0.0.1:18082`** или **HTTP `127.0.0.1:18083`**. По умолчанию остальные приложения используют свои обычные маршруты. Если приложение работает на другой машине, [пробросьте порт через SSH](docs/linux.md#ssh-forward).
 
@@ -45,22 +45,22 @@ ProxyTerm параллельно выполняет `HEAD /` через SOCKS5 �
 
 ## Какую версию скачать
 
-**0.7.1** — выпуск для Linux и Windows с экспериментальным приложением Android. Сборки появляются в [GitHub Releases](https://github.com/dannnn6/proxyterm/releases) после успешных проверок. При смене подписи APK нужно удалить старую preview-версию вместе с её данными.
+**0.7.2** — выпуск для Linux и Windows с экспериментальным приложением Android. Сборки появляются в [GitHub Releases](https://github.com/dannnn6/proxyterm/releases) после успешных проверок. При смене подписи APK нужно удалить старую preview-версию вместе с её данными.
 
 | Платформа | Файл выпуска | Возможности |
 | --- | --- | --- |
-| Linux SSH x86-64 | [ProxyTerm-0.7.1-linux-x86_64.tar.gz](https://github.com/dannnn6/proxyterm/releases/download/v0.7.1/ProxyTerm-0.7.1-linux-x86_64.tar.gz) | Основной клиент, systemd, TUI и CLI, автообновление подписки, пробный TUN |
-| Linux GUI amd64 | [proxyterm-desktop_0.7.1_amd64.deb](https://github.com/dannnn6/proxyterm/releases/download/v0.7.1/proxyterm-desktop_0.7.1_amd64.deb) | Пользовательский HTTP/SOCKS5-прокси с окном управления |
-| Windows x64 | [ProxyTerm-0.7.1-windows-x64.zip](https://github.com/dannnn6/proxyterm/releases/download/v0.7.1/ProxyTerm-0.7.1-windows-x64.zip) | Распакуйте весь ZIP и запустите `ProxyTerm.exe` |
-| Android 9+ ARM64 | [ProxyTerm-0.7.1-android-arm64.apk](https://github.com/dannnn6/proxyterm/releases/download/v0.7.1/ProxyTerm-0.7.1-android-arm64.apk) | Preview с временной подписью, VPN IPv4 и локальный прокси |
+| Linux SSH x86-64 | [ProxyTerm-0.7.2-linux-x86_64.tar.gz](https://github.com/dannnn6/proxyterm/releases/download/v0.7.2/ProxyTerm-0.7.2-linux-x86_64.tar.gz) | Основной клиент, systemd, TUI и CLI, автообновление подписки, пробный TUN |
+| Linux GUI amd64 | [proxyterm-desktop_0.7.2_amd64.deb](https://github.com/dannnn6/proxyterm/releases/download/v0.7.2/proxyterm-desktop_0.7.2_amd64.deb) | Пользовательский HTTP/SOCKS5-прокси с окном управления |
+| Windows x64 | [ProxyTerm-0.7.2-windows-x64.zip](https://github.com/dannnn6/proxyterm/releases/download/v0.7.2/ProxyTerm-0.7.2-windows-x64.zip) | Распакуйте весь ZIP и запустите `ProxyTerm.exe`. Системный и локальный прокси |
+| Android 9+ ARM64 | [ProxyTerm-0.7.2-android-arm64.apk](https://github.com/dannnn6/proxyterm/releases/download/v0.7.2/ProxyTerm-0.7.2-android-arm64.apk) | Preview с временной подписью, VPN IPv4 и локальный прокси |
 
 **Linux GUI** на Debian/Ubuntu с APT
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.1/get.sh | bash -s -- desktop
+curl -fsSL https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.2/get.sh | bash -s -- desktop
 ```
 
-После установки откройте ProxyTerm Desktop в меню приложений. На Windows и Linux Desktop установите ядро из окна приложения, импортируйте профиль и нажмите «Подключить». Порты по умолчанию — 28082 и 28083. У Desktop собственный профиль. Закрытие окна останавливает его прокси. Серверный TUI продолжает работать независимо.
+После установки откройте ProxyTerm Desktop в меню приложений. На Windows и Linux Desktop установите ядро из окна приложения, импортируйте профиль и нажмите «Подключить». Порты по умолчанию — 28082 и 28083. В Windows режим «Системный прокси Windows» направляет запросы программ, которые используют настройки прокси Windows, на локальный HTTP-порт. Режим «Ручной прокси приложений» оставляет настройки ОС без изменений. При отключении ProxyTerm восстанавливает прежние параметры системного прокси, если их не изменили извне. Это проксирование приложений через системную настройку, без TUN и изменения маршрутов всей системы. Проверить внешний IP через оба порта можно из окна клиента. У Desktop собственный профиль. Закрытие окна останавливает его прокси. Серверный TUI продолжает работать независимо.
 
 <details>
 <summary>Установка из ветки main для разработки</summary>

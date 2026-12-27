@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -137,6 +137,87 @@ class CoreInstall(unittest.TestCase):
 
 
 class Lifecycle(unittest.TestCase):
+    def test_system_mode_is_applied_after_both_checks_and_restored_before_stop(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(engine.socket, "socket"), \
+                patch.object(engine.socket, "create_connection"), patch.object(engine.subprocess, "Popen") as popen:
+            instance = engine.Engine(Path(temp))
+            instance.links = engine.decode_links(NODES)
+            instance.core.touch()
+            instance.system = Mock()
+            order = []
+            instance.system.enable.side_effect = lambda port: order.append(port)
+            instance.system.restore.side_effect = lambda: order.append("restore")
+            popen.return_value.poll.return_value = None
+            popen.return_value.terminate.side_effect = lambda: order.append("stop")
+            ok = "HTTP 204 · 33 мс"
+            for checks in ((ok, "HTTP 403 · 11 мс"), ("curl 28", ok)):
+                with patch.object(instance, "check", return_value=checks), self.assertRaises(engine.ClientError):
+                    instance.start((28082, 28083), 0, True)
+                self.assertFalse(instance.running)
+                instance.system.enable.assert_not_called()
+                instance.system.restore.assert_not_called()
+            order.clear()
+            def check():
+                order.append("probe")
+                return ok, ok
+            with patch.object(instance, "check", side_effect=check):
+                instance.start((28082, 28083), 0, True)
+            self.assertTrue(instance.managed)
+            instance.stop()
+            self.assertEqual(order, ["probe", 28083, "restore", "stop"])
+            self.assertFalse(instance.managed)
+
+    def test_retryable_restore_failure_preserves_working_ports(self):
+        with tempfile.TemporaryDirectory() as temp:
+            instance = engine.Engine(Path(temp))
+            instance.process = Mock()
+            instance.process.poll.return_value = None
+            instance.managed = True
+            instance.system = Mock()
+            failure = engine.SystemProxyError("read failed")
+            failure.retryable = True
+            instance.system.restore.side_effect = failure
+            with self.assertRaises(engine.SystemProxyError):
+                instance.stop()
+            self.assertTrue(instance.managed)
+            instance.process.terminate.assert_not_called()
+            failure.retryable = False
+            with self.assertRaises(engine.SystemProxyError):
+                instance.stop()
+            self.assertFalse(instance.managed)
+            self.assertFalse(instance.running)
+
+    def test_egress_uses_only_two_explicit_proxies(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(engine.subprocess, "run") as run:
+            instance = engine.Engine(Path(temp))
+            with self.assertRaises(engine.ClientError):
+                instance.check_ips()
+            run.assert_not_called()
+            instance.process = Mock()
+            instance.process.poll.return_value = None
+            def response(cmd, **kwargs):
+                address = b"8.8.8.8" if "socks5h://127.0.0.1:28082" in cmd else b"2606:4700:4700::1111"
+                return subprocess.CompletedProcess(cmd, 0, stdout=address + b"\n200")
+            run.side_effect = response
+            self.assertEqual(instance.check_ips(), ("8.8.8.8", "2606:4700:4700::1111"))
+            self.assertEqual(run.call_count, 2)
+            proxies = set()
+            for invocation in run.call_args_list:
+                cmd = invocation.args[0]
+                self.assertEqual(cmd[-1], engine.IP_URL)
+                self.assertEqual(cmd[cmd.index("--noproxy") + 1], "")
+                proxies.add(cmd[cmd.index("--proxy") + 1])
+            self.assertEqual(proxies, {"socks5h://127.0.0.1:28082", "http://127.0.0.1:28083"})
+
+    def test_egress_rejects_non_public_ips_and_untrusted_output(self):
+        with patch.object(engine.subprocess, "run") as run:
+            for response in (b"127.0.0.1", b"239.1.1.1", b"::1", b"fe80::1%lo", b"8.8.8.8\n8.8.4.4",
+                             b"2001:4860:4860::8888%scope", b"<html>not an IP</html>", b"\xff", b""):
+                run.return_value = subprocess.CompletedProcess([], 0, stdout=response + b"\n200")
+                self.assertIsNone(engine.egress_ip("http", 28083))
+            run.return_value = subprocess.CompletedProcess([], 0, stdout=b"8.8.8.8\n302")
+            self.assertIsNone(engine.egress_ip("http", 28083))
+
     def test_self_test_fails_closed_when_tk_cannot_open(self):
         import proxyterm_desktop as desktop
 

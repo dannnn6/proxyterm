@@ -46,3 +46,9 @@ device-id
 installation-id
 provider-hwid
 .check/
+
+# Desktop runtime settings and local Windows recovery state
+*.dpapi
+desktop.lock
+ports.json
+profile.txt

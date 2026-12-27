@@ -29,7 +29,10 @@ console access. A three-minute rollback timer is a precaution, not a recovery gu
 ## Other clients
 
 - Linux desktop and Windows portable each run a local proxy on ports 28082/28083.
-  Import the profile, install the core from the GUI and connect. Closing the window stops it.
+  Import the profile, install the core from the GUI and connect. Windows can configure
+  the current user's system HTTP proxy, which affects apps that honor OS proxy settings.
+  Closing the window stops the core and restores any owned proxy settings.
+  Check the exit IP for each local port from the app. No desktop TUN is provided.
 - Android 9+ ARM64 runs a loopback proxy or an experimental IPv4 VPN. Preview signing
   keys may differ between releases, requiring removal of the previous preview and its data.
 
