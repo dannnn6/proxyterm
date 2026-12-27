@@ -5,7 +5,6 @@ import android.net.LocalSocket;
 import android.net.LocalSocketAddress;
 import android.os.ParcelFileDescriptor;
 import android.util.AtomicFile;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileDescriptor;
 import java.io.IOException;
@@ -16,21 +15,23 @@ import java.net.Proxy;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URL;
-import java.nio.charset.StandardCharsets;
 import javax.net.ssl.HttpsURLConnection;
 import java.util.List;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Launch the verified APK binary. Never open a TCP management port. */
+/** Launch the verified APK binary. Manage it via an authenticated loopback controller. */
 final class Core {
     private static final String TEST_URL = "https://www.google.com/generate_204";
     private static final String PROBE =
             "/proxies/Route/delay?timeout=7000&url=https%3A%2F%2Fwww.google.com%2Fgenerate_204";
 
     private final File home;
-    private final File socket;
+    private final Controller controller = new Controller();
+    private final RouteStats stats = new RouteStats();
+    private Thread reader;
+    private String stage = "подготовка ядра";
     private final File bin;
     private volatile Process child;
     private boolean closed;
@@ -51,14 +52,14 @@ final class Core {
     }
 
     private boolean listenerReady() throws Exception {
-        JSONObject active = get("/configs");
+        JSONObject active = get("/configs", 800);
         if (proxy == null) {
             JSONObject tun = active.optJSONObject("tun");
             return tun != null && tun.optBoolean("enable");
         }
         if (active.optInt("mixed-port") != proxy.getPort()) return false;
         // A successful API call does not imply that the proxy accepted the port.
-        try (Socket client = new Socket()) {
+        try (Socket client = new Socket(Proxy.NO_PROXY)) {
             client.connect(proxy, 500);
             client.setSoTimeout(500);
             client.getOutputStream().write(new byte[]{5, 1, 0});
@@ -70,7 +71,6 @@ final class Core {
     Core(Context context) {
         home = Profiles.home(context);
         bin = new File(context.getApplicationInfo().nativeLibraryDir);
-        socket = new File(home, "api.sock");
     }
 
     private static JSONObject config(boolean vpn, int port) throws Exception {
@@ -81,7 +81,7 @@ final class Core {
         JSONObject route = new JSONObject().put("name", "Route").put("type", "url-test")
                 .put("url", TEST_URL).put("interval", 300).put("empty-fallback", "REJECT")
                 .put("use", new JSONArray().put("subscription"));
-        JSONObject config = new JSONObject().put("mode", "rule").put("log-level", "warning")
+        JSONObject config = new JSONObject().put("mode", "rule").put("log-level", "info")
                 .put("allow-lan", false).put("ipv6", false).put("find-process-mode", "off")
                 .put("proxy-providers", new JSONObject().put("subscription", provider))
                 .put("proxy-groups", new JSONArray().put(route))
@@ -103,38 +103,68 @@ final class Core {
     }
 
     void launch(List<String> nodes, int choice, int port, ParcelFileDescriptor tun) throws Exception {
-        if (choice < 0 || choice > nodes.size() || port < 1024 || port > 65535)
+        stage = "проверка профиля и порта";
+        if (nodes.isEmpty() || choice < 0 || choice > nodes.size() || port < 1024 || port > 65535)
             throw new IOException("Invalid settings");
         if (tun == null) checkPort(port);
         String active = choice == 0 ? String.join("\n", nodes) : nodes.get(choice - 1);
         String token = tun == null ? "-" : "proxyterm-" + UUID.randomUUID();
         synchronized (this) {
             if (closed) throw new IOException("Cancelled");
+            stage = "запись конфигурации";
             Profiles.write(new AtomicFile(new File(home, "subscription.txt")), active + "\n");
-            JSONObject cfg = config(tun != null, port).put("external-controller-unix", socket.getPath());
+            JSONObject cfg = config(tun != null, port)
+                    .put("external-controller", "127.0.0.1:0").put("secret", controller.secret);
             Profiles.write(new AtomicFile(new File(home, "config.yaml")), cfg.toString());
-            if (socket.exists() && !socket.delete()) throw new IOException("Socket");
+            stage = "запуск загрузчика Mihomo";
+            Journal.add("Конфигурация сохранена · запускаем Mihomo");
             ProcessBuilder builder = new ProcessBuilder(new File(bin, "liblaunch.so").getPath(),
                     String.valueOf(android.os.Process.myPid()), new File(bin, "libmihomo.so").getPath(),
                     home.getPath(), token);
             builder.directory(home);
             builder.environment().put("HOME", home.getPath());
             builder.redirectErrorStream(true);
-            builder.redirectOutput(new File("/dev/null"));
             child = builder.start();
+            reader = Journal.watch(child.getInputStream(), controller::listening);
         }
-        if (tun != null) sendTun(token, tun.getFileDescriptor());
-        for (int i = 0; i < 80 && child.isAlive(); i++) {
-            if (socket.exists()) {
+        if (tun != null) {
+            stage = "передача дескриптора VPN";
+            sendTun(token, tun.getFileDescriptor());
+            Journal.add("Дескриптор VPN передан загрузчику");
+        }
+        stage = "ожидание порта API";
+        long deadline = android.os.SystemClock.elapsedRealtime() + 8000;
+        while (alive() && android.os.SystemClock.elapsedRealtime() < deadline) {
+            if (controller.available()) {
                 try {
+                    stage = "проверка API";
                     if (listenerReady()) return;
-                } catch (IOException ignored) {
-                    // API socket may exist briefly before the core begins accepting requests.
+                    stage = tun == null ? "ожидание HTTP / SOCKS5" : "ожидание TUN";
+                } catch (Controller.Unauthorized denied) {
+                    stage = "авторизация API";
+                    throw denied;
+                } catch (IOException waiting) {
+                    // API readiness and listener initialization are asynchronous.
                 }
             }
             Thread.sleep(100);
         }
         throw new IOException("Core startup");
+    }
+
+    String failure(Exception cause) {
+        String exit = "";
+        if (child != null && !alive()) {
+            try {
+                if (reader != null) reader.join(200);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            exit = " · код " + child.exitValue();
+        }
+        String hint = Journal.failure();
+        if (hint.isEmpty()) hint = stage + " · " + cause.getClass().getSimpleName();
+        return hint + exit;
     }
 
     private void sendTun(String token, FileDescriptor fd) throws Exception {
@@ -156,31 +186,24 @@ final class Core {
         throw new IOException("TUN handshake");
     }
 
-    private JSONObject get(String path) throws Exception {
-        try (LocalSocket client = new LocalSocket()) {
-            client.connect(new LocalSocketAddress(socket.getPath(), LocalSocketAddress.Namespace.FILESYSTEM));
-            client.setSoTimeout(9000);
-            String http = "GET " + path + " HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n";
-            client.getOutputStream().write(http.getBytes(StandardCharsets.US_ASCII));
-            InputStream in = client.getInputStream();
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            int len;
-            byte[] buf = new byte[2048];
-            while ((len = in.read(buf)) != -1) {
-                if (bytes.size() + len > 65536) throw new IOException("Oversized API response");
-                bytes.write(buf, 0, len);
-            }
-            String response = bytes.toString("UTF-8");
-            int boundary = response.indexOf("\r\n\r\n");
-            if (boundary < 0 || !response.startsWith("HTTP/1.") || !response.startsWith("200 ", 9))
-                throw new IOException("API error");
-            return new JSONObject(response.substring(boundary + 4));
-        }
+    private JSONObject get(String path, int timeout) throws Exception {
+        if (!alive()) throw new IOException("Core stopped");
+        return new JSONObject(controller.get(path, timeout));
+    }
+
+    String sample() throws Exception {
+        JSONObject data = get("/proxyterm/stats", 1200);
+        return stats.update(data.getLong("down"), data.getLong("up"), data.getInt("active"),
+                android.os.SystemClock.elapsedRealtime());
+    }
+
+    String exitIp() throws Exception {
+        return get("/proxyterm/ip", 7500).getString("ip");
     }
 
     int test() throws Exception {
         if (!listenerReady()) throw new IOException("Listener unavailable");
-        if (proxy == null) return get(PROBE).getInt("delay");
+        if (proxy == null) return get(PROBE, 9000).getInt("delay");
         long start = android.os.SystemClock.elapsedRealtime();
         HttpsURLConnection conn = (HttpsURLConnection) new URL(TEST_URL)
                 .openConnection(new Proxy(Proxy.Type.HTTP, proxy));
@@ -196,6 +219,10 @@ final class Core {
         }
     }
 
+    int exitCode() {
+        return child.exitValue();
+    }
+
     boolean alive() {
         return child != null && child.isAlive();
     }
@@ -205,6 +232,6 @@ final class Core {
         closed = true;
         if (alive()) child.destroyForcibly();
         new File(home, "subscription.txt").delete();
-        socket.delete();
+        new File(home, "config.yaml").delete();
     }
 }

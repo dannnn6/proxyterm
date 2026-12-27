@@ -25,5 +25,6 @@ unzip -Z1 "$apk" | grep -Fx 'lib/arm64-v8a/libmihomo.so'
 unzip -Z1 "$apk" | grep -Fx 'lib/arm64-v8a/liblaunch.so'
 unzip -Z1 "$apk" | grep -Fx 'classes.dex'
 tar tzf "$src" | grep -Fx 'mihomo-1.19.34/LICENSE'
+tar tzf "$src" | grep -Fx 'mihomo-1.19.34/hub/route/proxyterm.go'
 sha256sum "${files[@]}" > SHA256SUMS
 sha256sum -c SHA256SUMS

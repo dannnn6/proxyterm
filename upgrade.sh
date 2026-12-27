@@ -8,14 +8,14 @@ target=/usr/local/bin/proxyterm
 [[ -f $target && ! -L $target && $(stat -c %u "$target") == 0 ]] || {
     echo "Expected existing root-owned ProxyTerm executable." >&2; exit 1; }
 version=$("$target" --version)
-if [[ $version == 0.7.2 ]]; then
-    echo "ProxyTerm 0.7.2 already installed."; exit 0
+if [[ $version == 0.7.3 ]]; then
+    echo "ProxyTerm 0.7.3 already installed."; exit 0
 fi
-[[ $version == 0.5.0 || $version == 0.5.1 || $version == 0.6.0 || $version == 0.7.0 || $version == 0.7.1 ]] || { echo "Unsupported old version: $version" >&2; exit 1; }
+[[ $version == 0.5.0 || $version == 0.5.1 || $version == 0.6.0 || $version == 0.7.0 || $version == 0.7.1 || $version == 0.7.2 ]] || { echo "Unsupported old version: $version" >&2; exit 1; }
 backup=/usr/local/bin/proxyterm-v${version}.bak
 [[ ! -e $backup && ! -L $backup ]] || { echo "Backup exists; refusing to overwrite." >&2; exit 1; }
 python3 -I -c 'import sys; compile(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1], "exec")' proxyterm.py
-[[ $(python3 -I proxyterm.py --version) == 0.7.2 ]] || { echo "Invalid upgrade package." >&2; exit 1; }
+[[ $(python3 -I proxyterm.py --version) == 0.7.3 ]] || { echo "Invalid upgrade package." >&2; exit 1; }
 [[ -d /etc/proxyterm && ! -L /etc/proxyterm && $(stat -c %u /etc/proxyterm) == 0 ]] || {
     echo "Expected existing root-owned configuration directory." >&2; exit 1; }
 identifier=/etc/proxyterm/installation-id
@@ -33,5 +33,5 @@ trap 'rm -f -- "$temporary"' EXIT
 install -o root -g root -m 0755 proxyterm.py "$temporary"
 install -o root -g root -m 0755 "$target" "$backup"
 mv -T -- "$temporary" "$target"
-echo "ProxyTerm 0.7.2 installed (no service restart)."
+echo "ProxyTerm 0.7.3 installed (no service restart)."
 echo "Open: sudo proxyterm tui"

@@ -7,6 +7,8 @@ under the GNU General Public License, version 3. See `assets/MIHOMO-LICENSE.txt`
 * [Pinned source commit](https://github.com/MetaCubeX/mihomo/tree/0455d0d28c4526937380505153e65a843d8612e8)
 * ProxyTerm modification: skip reading the privileged Android package database for an
   externally supplied TUN file descriptor. Android VpnService chooses the applications.
+* ProxyTerm also adds authenticated routes for aggregate traffic counters and
+  an optional exit IPv4 lookup via Route in `hub/route/proxyterm.go`.
 * Build command and toolchain: see `android/build.sh` in the matching ProxyTerm source release.
 * Distribute the corresponding modified source archive `mihomo-1.19.34-source.tar.gz`
   and the matching ProxyTerm sources alongside the APK. The archive contains the

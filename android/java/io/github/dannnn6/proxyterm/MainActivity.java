@@ -42,7 +42,8 @@ public final class MainActivity extends Activity {
     private enum ImportFailure { CRYPT5, OTHER }
     private static ImportFailure importFailure;
     private int seenRevision;
-    private TextView status, test, profile, note;
+    private TextView status, test, profile, note, traffic, ip, journal;
+    private Button lookup;
     private Button toggle, select, mode, check, load, delete, port;
 
     private final Runnable refresh = new Runnable() {
@@ -128,9 +129,13 @@ public final class MainActivity extends Activity {
         LinearLayout connection = group(body);
         status = label(connection, "", 23, MINT, true);
         test = label(connection, "", 14, MUTED, false);
+        traffic = label(connection, "", 14, LIGHT, false);
+        ip = label(connection, "", 15, LIGHT, false);
         toggle = button(connection, "Подключить", this::toggle);
         check = button(connection, "Проверить маршрут", () ->
                 startService(new Intent(this, Tunnel.class).setAction(Tunnel.TEST)));
+        lookup = button(connection, "Проверить IP через узел · ipify", () ->
+                startService(new Intent(this, Tunnel.class).setAction(Tunnel.IP)));
         LinearLayout servers = group(body);
         label(servers, "Серверы", 19, LIGHT, true);
         profile = label(servers, "", 14, MUTED, false);
@@ -156,7 +161,18 @@ public final class MainActivity extends Activity {
                         }).show());
         port = button(settings, "", this::editPort);
         note = label(settings, "", 14, MUTED, false);
-        label(body, "ProxyTerm 0.7.2    ·    Mihomo 1.19.34", 12, MUTED, false);
+        LinearLayout diagnostics = group(body);
+        label(diagnostics, "Диагностика", 19, LIGHT, true);
+        label(diagnostics, "Журнал последнего подключения · без ссылок и адресов узлов", 14, MUTED, false);
+        button(diagnostics, "Скопировать журнал", () -> {
+            getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+                    android.content.ClipData.newPlainText("ProxyTerm", Journal.snapshot()));
+            toast("Журнал скопирован");
+        });
+        journal = label(diagnostics, "", 13, LIGHT, false);
+        journal.setTypeface(Typeface.MONOSPACE);
+        journal.setTextIsSelectable(true);
+        label(body, "ProxyTerm 0.7.3    ·    Mihomo 1.19.34", 12, MUTED, false);
         setContentView(scroll);
         render();
     }
@@ -188,8 +204,17 @@ public final class MainActivity extends Activity {
         int choice = prefs.getInt("choice", 0);
         int number = prefs.getInt("port", 18082);
         status.setText(Tunnel.status);
-        status.setTextColor(Tunnel.running ? MINT : LIGHT);
-        test.setText(Tunnel.running ? Tunnel.result : nodes.isEmpty()
+        boolean failed = Tunnel.status.startsWith("Ошибка");
+        status.setTextColor(failed ? WARN : Tunnel.ready ? MINT : LIGHT);
+        String events = Journal.snapshot();
+        if (!events.contentEquals(journal.getText())) journal.setText(events);
+        traffic.setVisibility(Tunnel.ready ? View.VISIBLE : View.GONE);
+        traffic.setText(Tunnel.traffic);
+        ip.setVisibility(Tunnel.ready && !Tunnel.ip.isEmpty() ? View.VISIBLE : View.GONE);
+        ip.setText(Tunnel.ip);
+        lookup.setVisibility(Tunnel.ready ? View.VISIBLE : View.GONE);
+        lookup.setEnabled(!Tunnel.checkingIp);
+        test.setText(failed ? "Подробности ниже в разделе «Диагностика»." : Tunnel.running ? Tunnel.result : nodes.isEmpty()
                 ? "Добавьте подписку для первого подключения." : "Выберите сервер и подключитесь.");
         toggle.setText(Tunnel.running ? "Отключить" : "Подключить");
         toggle.setBackground(shape(Tunnel.running ? WARN : MINT, 14));
@@ -327,10 +352,12 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        Tunnel.visible = true;
         handler.post(refresh);
     }
 
     @Override protected void onPause() {
+        Tunnel.visible = false;
         handler.removeCallbacks(refresh);
         super.onPause();
     }

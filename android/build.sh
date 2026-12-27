@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-version=0.7.2
+version=0.7.3
 core=1.19.34
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 : "${sdk:?Set ANDROID_HOME to the Android SDK root}"
@@ -17,7 +17,6 @@ cc="$sdk/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-lin
 for command in git go tar java javac jar keytool zip sha256sum gzip; do
     command -v "$command" >/dev/null || { echo "Missing: $command" >&2; exit 1; }
 done
-bash test_import.sh
 mkdir -p dist
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -32,6 +31,9 @@ git clone --branch "v$core" --depth 1 --single-branch https://github.com/MetaCub
     [[ $(git rev-parse HEAD) == "$upstream" ]] || { echo "Unexpected upstream commit" >&2; exit 1; }
     cp LICENSE "$tmp/assets/MIHOMO-LICENSE.txt"
     git apply "$OLDPWD/vpn-fd.patch"
+    cp "$OLDPWD/native/proxyterm.go" hub/route/proxyterm.go
+    CGO_ENABLED=0 go build -mod=readonly -tags with_gvisor -trimpath -buildvcs=false -o "$tmp/mihomo" .
+    bash "$OLDPWD/test_import.sh" "$tmp/mihomo"
     CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -mod=readonly -tags with_gvisor \
         -trimpath -buildvcs=false -ldflags "-s -w -X github.com/metacubex/mihomo/constant.Version=v$core-proxyterm" \
         -o "$tmp/lib/arm64-v8a/libmihomo.so" .
