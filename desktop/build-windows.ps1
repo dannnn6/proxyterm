@@ -10,15 +10,24 @@ if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed.' }
 Copy-Item -LiteralPath '..\LICENSE', 'README.md' -Destination 'dist\ProxyTerm'
 if (-not (Test-Path -LiteralPath 'dist\ProxyTerm\ProxyTerm.exe')) { throw 'Executable not found.' }
 $exe = (Resolve-Path -LiteralPath 'dist\ProxyTerm\ProxyTerm.exe').Path
+$env:PROXYTERM_TEST_REPORT = Join-Path $env:TEMP ("proxyterm-" + [Guid]::NewGuid().ToString() + ".txt")
 $smoke = [System.Diagnostics.Process]::Start($exe, '--self-test')
 try {
     if (-not $smoke.WaitForExit(30000)) {
         $smoke.Kill()
         throw 'ProxyTerm.exe --self-test timed out after 30 seconds.'
     }
-    if ($smoke.ExitCode -ne 0) { throw "Desktop self-test failed with exit code $($smoke.ExitCode)." }
+    if ($smoke.ExitCode -ne 0) {
+        if (Test-Path -LiteralPath $env:PROXYTERM_TEST_REPORT) {
+            Get-Content -LiteralPath $env:PROXYTERM_TEST_REPORT -Encoding UTF8
+        }
+        throw "Desktop self-test failed with exit code $($smoke.ExitCode)."
+    }
+    Write-Output 'Packaged Windows GUI self-test passed.'
 } finally {
     $smoke.Dispose()
+    Remove-Item -LiteralPath $env:PROXYTERM_TEST_REPORT -ErrorAction SilentlyContinue
+    Remove-Item Env:PROXYTERM_TEST_REPORT
 }
 python -m zipfile -c "dist/ProxyTerm-$version-windows-x64.zip" dist/ProxyTerm
 if ($LASTEXITCODE -ne 0) { throw 'Creating the portable ZIP failed.' }

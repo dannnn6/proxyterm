@@ -310,15 +310,26 @@ def self_test():
         try:
             app = Desktop(root, engine)
             app.tell(CRYPT5_HINT, ERROR)
+            # Windows dispatches mapping and resize messages outside Tk's idle queue.
+            root.update()
             root.update_idletasks()
-            widgets = (app.toggle, app.input, app.node, app.add, app.load, app.install,
-                       app.test, app.note, *app.entries, *app.copy_buttons)
-            return (all(w.winfo_ismapped() and w.winfo_width() > 1 for w in widgets)
-                    and app.current_ports() == (28082, 28083)
-                    and app.node.current() == 0
-                    and str(app.toggle.cget("state")) == "disabled"
-                    and app.note.winfo_height() >= app.note.winfo_reqheight()
-                    and not engine.running and not any(engine.base.iterdir()))
+            controls = {key: getattr(app, key) for key in
+                        ("toggle", "input", "node", "add", "load", "install", "test", "note")}
+            for index, widget in enumerate(app.entries + app.copy_buttons):
+                controls[f"endpoint-{index}"] = widget
+            missing = [k for k, w in controls.items() if not w.winfo_ismapped() or w.winfo_width() <= 1]
+            if missing:
+                raise RuntimeError(f"Unmapped controls: {missing}, window {root.winfo_geometry()}")
+            if app.current_ports() != (28082, 28083) or app.node.current() != 0:
+                raise RuntimeError("Unexpected initial profile or ports")
+            if str(app.toggle.cget("state")) != "disabled":
+                raise RuntimeError("Connect enabled without a profile")
+            actual, required = app.note.winfo_height(), app.note.winfo_reqheight()
+            if actual < required:
+                raise RuntimeError(f"Clipped notice: {actual} of {required} pixels")
+            if engine.running or any(engine.base.iterdir()):
+                raise RuntimeError("Offline self-test created profile data")
+            return True
         finally:
             root.destroy()
 
@@ -331,6 +342,11 @@ def main():
         try:
             return 0 if self_test() else 1
         except Exception:
+            report = os.environ.get("PROXYTERM_TEST_REPORT")
+            if report:
+                import traceback
+                with open(report, "x", encoding="utf-8") as output:
+                    traceback.print_exc(file=output)
             return 1
     root = tk.Tk()
     try:
