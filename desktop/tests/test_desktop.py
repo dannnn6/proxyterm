@@ -274,11 +274,13 @@ class Interface(unittest.TestCase):
                 instance = engine.Engine(Path(temp))
                 instance.links = engine.decode_links(NODES)
                 app = Desktop(window, instance)
+                # Dispatch native window mapping events as in the portable self-test.
+                window.update()
                 window.update_idletasks()
                 self.assertEqual(app.current_ports(), (28082, 28083))
                 self.assertEqual(len(app.node.cget("values")), 3)
                 for widget in (app.toggle, app.input, app.node, app.count, app.test, app.install):
-                    self.assertTrue(widget.winfo_ismapped())
+                    self.assertTrue(widget.winfo_ismapped(), str(widget))
             finally:
                 window.destroy()
 
