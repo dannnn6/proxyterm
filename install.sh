@@ -22,7 +22,7 @@ mihomo_url='https://github.com/MetaCubeX/mihomo/releases/download/v1.19.36/mihom
 mihomo_sha='5777e4707c64d3b49767509e052783345353d676df04652c50ac4795526f2f0d'
 usage() {
     cat <<'EOF'
-ProxyTerm 0.7.0 · Linux x86_64
+ProxyTerm 0.7.1 · Linux x86_64
 Usage: sudo bash install.sh
 Optional: --archive /absolute/path/mihomo.gz --seed /absolute/path/subscription.txt
           --url-file /absolute/path/subscription.url
@@ -88,7 +88,7 @@ if ((${#missing[@]})); then
 fi
 python3 -I -c 'import curses, sys; sys.exit(sys.version_info < (3, 10))' || {
     echo "Python 3.10+ with curses is required." >&2; exit 1; }
-[[ $(python3 -I "$source_dir/proxyterm.py" --version) == 0.7.0 ]] || {
+[[ $(python3 -I "$source_dir/proxyterm.py" --version) == 0.7.1 ]] || {
     echo "Несовместимая версия proxyterm.py" >&2; exit 1; }
 for item in "$archive" "$seed" "$url_file"; do
     [[ -z $item || ( $item == /* && -f $item ) ]] || { usage >&2; exit 2; }
@@ -141,27 +141,65 @@ fi
 # Snapshot inputs before verification. All secrets/downloads stay in a private temp directory.
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-if [[ -n $url_file ]]; then
-    install -m 600 -- "$url_file" "$tmp/subscription.url"
-else
-    [[ $interactive == yes ]] || { echo "Use --url-file in noninteractive mode." >&2; exit 2; }
-    read -r -s -p "HTTPS URL подписки (ввод скрыт): " subscription_url
-    printf '\n'
-    printf '%s\n' "$subscription_url" > "$tmp/subscription.url"
-    unset subscription_url
-fi
-# Validate the URL before putting it into curl's private config, never into its argv.
-python3 -I - "$source_dir/proxyterm.py" "$tmp/subscription.url" "$tmp/subscription.curl" <<'PYURL'
+# Validate before invoking curl. Only prompt again for an interactively entered URL.
+prepare_url() {
+    python3 -I - "$source_dir/proxyterm.py" "$tmp/subscription.url" "$tmp/subscription.curl" <<'PYURL'
 import runpy
 import sys
 from pathlib import Path
 app = runpy.run_path(sys.argv[1])
 try:
     url = app["subscription_url"](Path(sys.argv[2]))
-except (app["ProxyError"], OSError, ValueError):
-    sys.exit("Invalid subscription URL: use the ordinary HTTPS URL, not crypt5://.")
+except app["ProxyError"] as error:
+    print(error, file=sys.stderr)
+    sys.exit(2)
+except (OSError, ValueError):
+    sys.exit("Не удалось прочитать файл с HTTPS-ссылкой. Проверьте кодировку UTF-8.")
 Path(sys.argv[3]).write_text(f'url = "{url}"\n', encoding="utf-8")
 PYURL
+}
+if [[ -n $url_file ]]; then
+    install -m 600 -- "$url_file" "$tmp/subscription.url"
+    prepare_url
+else
+    [[ $interactive == yes ]] || { echo "Use --url-file in noninteractive mode." >&2; exit 2; }
+    while true; do
+        read -r -s -p "HTTPS-ссылка на подписку (ввод скрыт, Enter без ссылки — отмена): " subscription_url
+        printf '\n'
+        [[ -n $subscription_url ]] || { echo "Установка отменена." >&2; exit 2; }
+        printf '%s\n' "$subscription_url" > "$tmp/subscription.url"
+        unset subscription_url
+        if prepare_url; then
+            break
+        else
+            [[ $? == 2 ]] || exit 1
+        fi
+    done
+fi
+# Reuse the existing safe URI/Base64 validator and persist only normalized entries.
+validate_seed() {
+    python3 -I - "$source_dir/proxyterm.py" "$tmp/subscription.txt" <<'PYSEED'
+import runpy
+import sys
+from pathlib import Path
+app = runpy.run_path(sys.argv[1])
+path = Path(sys.argv[2])
+try:
+    if path.stat().st_size > app["MAX_BYTES"]:
+        raise app["ProxyError"]("Subscription too large")
+    data = app["normalized_subscription"](path.read_bytes())
+except app["ProxyError"] as error:
+    sys.exit(str(error))
+except (OSError, ValueError):
+    sys.exit("Не удалось прочитать файл подписки. Проверьте формат URI или Base64.")
+path.write_bytes(data)
+print(f"Validated {len(data.splitlines())} share URIs")
+PYSEED
+}
+if [[ -n $seed ]]; then
+    install -m 600 -- "$seed" "$tmp/subscription.txt"
+    validate_seed
+fi
 python3 -I -c 'import uuid; print(uuid.uuid4())' > "$tmp/installation-id"
 redirs=5
 if [[ $send_hwid == yes ]]; then
@@ -190,9 +228,7 @@ if flag in ("x-hwid-not-supported", "x-hwid-max-devices-reached", "x-hwid-limit"
 sys.stdout.write(flag or "")
 ' "$source_dir/proxyterm.py"
 }
-if [[ -n $seed ]]; then
-    install -m 600 -- "$seed" "$tmp/subscription.txt"
-else
+if [[ -z $seed ]]; then
     echo "Получение подписки…"
     if ! curl --disable --globoff -fsL --max-redirs "$redirs" --proto '=https' --proto-redir '=https' \
         "${network[@]}" --connect-timeout 12 --max-time 65 --max-filesize 2097152 \
@@ -201,23 +237,8 @@ else
         echo "Не удалось получить подписку. Используйте --seed или доступный bootstrap proxy." >&2
         exit 1
     fi
+    validate_seed
 fi
-# Reuse the existing safe URI/Base64 validator and persist only normalized entries.
-python3 -I - "$source_dir/proxyterm.py" "$tmp/subscription.txt" <<'PYSEED'
-import runpy
-import sys
-from pathlib import Path
-app = runpy.run_path(sys.argv[1])
-path = Path(sys.argv[2])
-try:
-    if path.stat().st_size > app["MAX_BYTES"]:
-        raise app["ProxyError"]("Subscription too large")
-    data = app["normalized_subscription"](path.read_bytes())
-except (app["ProxyError"], OSError, ValueError):
-    sys.exit("Invalid subscription: expected ordinary node URIs or Base64; no files installed.")
-path.write_bytes(data)
-print(f"Validated {len(data.splitlines())} share URIs")
-PYSEED
 # From this point the new project paths are created. On failure retain them for diagnosis.
 useradd --system --user-group --home-dir /var/lib/proxyterm --no-create-home --shell /usr/sbin/nologin proxyterm
 install -d -o root -g root -m 0755 /opt/proxyterm

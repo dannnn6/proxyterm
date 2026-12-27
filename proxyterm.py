@@ -29,7 +29,7 @@ import time
 import uuid
 from urllib.parse import quote, urlsplit
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 STATE = Path("/var/lib/proxyterm")
 CONFIG = Path("/etc/proxyterm")
 SOCKET = Path("/run/proxyterm/mihomo.sock")
@@ -156,6 +156,12 @@ def test_node(name):
     return delay
 
 
+def reject_crypt5(value: str):
+    """Report unsupported wrappers without inspecting or printing their payload."""
+    if value.lower().startswith(("crypt5://", "happ://crypt5/")):
+        raise ProxyError("Crypt5 не поддерживается. Запросите у провайдера HTTPS-ссылку на список узлов URI или Base64.")
+
+
 def normalized_subscription(raw: bytes) -> bytes:
     """Accept only share URIs (plain or base64), not provider YAML/routing."""
     if not raw or len(raw) > MAX_BYTES:
@@ -173,6 +179,7 @@ def normalized_subscription(raw: bytes) -> bytes:
         line = line.strip()
         if not line or line.startswith("#") or line.startswith("happ://routing/"):
             continue
+        reject_crypt5(line)
         if any(ord(ch) < 32 or ord(ch) == 127 for ch in line):
             raise ProxyError("Invalid control character in subscription")
         scheme, separator, payload = line.partition("://")
@@ -185,16 +192,17 @@ def normalized_subscription(raw: bytes) -> bytes:
 
 
 def subscription_url(path: Path) -> str:
-    value = path.read_text(encoding="utf-8").strip()
+    value = path.read_text(encoding="utf-8-sig").strip()
+    reject_crypt5(value)
     if any(ord(ch) <= 32 or ord(ch) == 127 or ch in '\\"' for ch in value):
-        raise ProxyError("Invalid subscription URL")
+        raise ProxyError("Некорректная ссылка. Введите HTTPS-ссылку без пробелов и кавычек.")
     try:
         parsed = urlsplit(value)
         if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
             raise ValueError
         _ = parsed.port
     except ValueError as err:
-        raise ProxyError("Only ordinary HTTPS subscription URLs are accepted") from err
+        raise ProxyError("Введите обычную HTTPS-ссылку на подписку без логина и пароля.") from err
     return value
 
 

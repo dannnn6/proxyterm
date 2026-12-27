@@ -1,7 +1,7 @@
 # ProxyTerm
 
 A terminal-first Mihomo client for Linux servers, with independent desktop
-and Android clients. The current interface is in Russian. This is a preview.
+and Android clients. The current interface is in Russian. The Android app is experimental.
 
 [Releases](https://github.com/dannnn6/proxyterm/releases) · [Russian README](../README.md) · [Security](../SECURITY.md)
 

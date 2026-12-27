@@ -32,6 +32,7 @@ jobs:
           python3 android/test_native.py -v
       - name: Install systemd service with a synthetic profile
         run: bash scripts/smoke-linux.sh
+      - run: python3 scripts/smoke-desktop.py
       - name: Build server archive and desktop package
         run: |
           bash scripts/package-linux.sh
@@ -56,6 +57,7 @@ jobs:
           python-version: '3.12'
           architecture: x64
       - run: python -m pip install pyinstaller==6.16.0
+      - run: python scripts/smoke-desktop.py
       - run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop/build-windows.ps1
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
@@ -76,7 +78,7 @@ jobs:
           java-version: '17'
       - uses: actions/setup-go@7a3fe6cf4cb3a834922a1244abfce67bcef6a0c5 # v6.2.0
         with:
-          go-version: stable
+          go-version: '1.27.5'
           cache: false
       - run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.2.12479018'
@@ -112,7 +114,7 @@ jobs:
           path: artifacts
       - name: Verify the complete asset set
         run: bash scripts/check-release.sh
-      - name: Publish one preview per version
+      - name: Publish the release once and verify downloaded assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -126,5 +128,6 @@ jobs:
               echo "Tag $tag already exists without a release. Inspect it manually." >&2
               exit 1
           fi
-          gh release create "$tag" --prerelease --target "$GITHUB_SHA" \
-            --title "ProxyTerm $tag · preview" --notes-file docs/release-notes.md artifacts/*
+          gh release create "$tag" --latest --target "$GITHUB_SHA" \
+            --title "ProxyTerm $tag" --notes-file docs/release-notes.md artifacts/*
+          bash scripts/verify-published.sh

@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import queue
+import sys
+import tempfile
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from engine import CORE, VERSION, WINDOWS, ClientError, Engine, label, ports
+from engine import CORE, CRYPT5_HINT, VERSION, WINDOWS, ClientError, Engine, label, ports
 
 
 BG = "#101722"
@@ -107,8 +110,10 @@ class Desktop:
         self.build_endpoints(right)
 
         self.note = caption(body, "", color=MUTED)
-        self.note.pack(anchor="w", fill="x")
-        self.note.configure(wraplength=850)
+        # Reserve the notice's height before laying out the expanding cards.
+        self.note.pack(before=area, side="bottom", anchor="w", fill="x")
+        self.note.configure(wraplength=840)
+        body.bind("<Configure>", lambda event: self.note.configure(wraplength=max(1, event.width - 6)))
         self.populate()
         self.refresh()
         self.tell("Установите Mihomo и импортируйте профиль." if not engine.core.is_file()
@@ -119,7 +124,7 @@ class Desktop:
         card = frame(parent)
         card.pack(fill="both", expand=True, padx=20, pady=18)
         caption(card, "Подписка", 14, bold=True).pack(anchor="w")
-        caption(card, "HTTPS-ссылка или URI сервера", color=MUTED).pack(anchor="w", pady=(16, 7))
+        caption(card, "HTTPS-ссылка или URI узла · без Crypt5", color=MUTED).pack(anchor="w", pady=(16, 7))
         self.input = field(card, token=True)
         self.input.pack(fill="x", ipady=3)
         self.input.bind("<Return>", lambda _: self.import_link())
@@ -297,9 +302,36 @@ class Desktop:
         self.closing = True
 
 
+def self_test():
+    """Render the packaged Tk widgets offline and leave the user's profile untouched."""
+    with tempfile.TemporaryDirectory(prefix="proxyterm-test-") as directory:
+        engine = Engine(Path(directory))
+        root = tk.Tk()
+        try:
+            app = Desktop(root, engine)
+            app.tell(CRYPT5_HINT, ERROR)
+            root.update_idletasks()
+            widgets = (app.toggle, app.input, app.node, app.add, app.load, app.install,
+                       app.test, app.note, *app.entries, *app.copy_buttons)
+            return (all(w.winfo_ismapped() and w.winfo_width() > 1 for w in widgets)
+                    and app.current_ports() == (28082, 28083)
+                    and app.node.current() == 0
+                    and str(app.toggle.cget("state")) == "disabled"
+                    and app.note.winfo_height() >= app.note.winfo_reqheight()
+                    and not engine.running and not any(engine.base.iterdir()))
+        finally:
+            root.destroy()
+
+
 def main():
     if not WINDOWS and os.geteuid() == 0:
         raise SystemExit("Запускайте ProxyTerm Desktop от обычного пользователя.")
+    if sys.argv[1:] == ["--self-test"]:
+        # A windowed PyInstaller build must fail without opening a blocking traceback dialog.
+        try:
+            return 0 if self_test() else 1
+        except Exception:
+            return 1
     root = tk.Tk()
     try:
         engine = Engine()
@@ -315,4 +347,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

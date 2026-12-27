@@ -20,7 +20,8 @@ PIN = "5777e4707c64d3b49767509e052783345353d676df04652c50ac4795526f2f0d"
 
 
 class InstallerTests(unittest.TestCase):
-    def run_install(self, *, bad_digest=False, send_hwid=False):
+    def run_install(self, *, bad_digest=False, send_hwid=False, answers=None,
+                    url_text="https://example.invalid/subscription-token", seed=None):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             fixtures = root / "fixtures"
@@ -30,7 +31,7 @@ class InstallerTests(unittest.TestCase):
             digest = hashlib.sha256(engine.read_bytes()).hexdigest()
             (fixtures / "nodes.txt").write_text("ss://fixture-value@example.invalid:443#test\n")
             url = fixtures / "subscription.url"
-            url.write_text("https://example.invalid/subscription-token\n")
+            url.write_text(url_text + "\n")
             if bad_digest:
                 engine.write_bytes(b"corrupt")
             install_root = root / "installed"
@@ -47,6 +48,8 @@ class InstallerTests(unittest.TestCase):
             script = script.replace('[[ -d /run/systemd/system ]]', 'true', 1)
             for path in ("/opt/proxyterm", "/etc/proxyterm", "/var/lib/proxyterm", "/usr/local/bin/proxyterm", "/etc/systemd/system"):
                 script = script.replace(path, str(install_root) + path)
+            if answers is not None:
+                script = script.replace("[[ -t 0 && -t 1 ]]", "true")
             script = script.replace(PIN, digest)
             (copy / "install.sh").write_text(script)
             bin_dir = root / "bin"
@@ -111,11 +114,16 @@ fi
             env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"],
                        FIXTURES=str(fixtures), MOCK_LOG=str(log), TMPDIR=str(tmp),
                        SEND_ID="yes" if send_hwid else "no")
-            options = ["--url-file", str(url), "--no-tui"]
+            options = ["--no-tui"]
+            if answers is None:
+                options += ["--url-file", str(url)]
+            if seed is not None:
+                (fixtures / "nodes.txt").write_text(seed)
+                options += ["--seed", str(fixtures / "nodes.txt")]
             if send_hwid:
                 options.append("--send-hwid")
             result = subprocess.run(["bash", str(copy / "install.sh"), *options],
-                                    capture_output=True, text=True, env=env, timeout=20)
+                                    capture_output=True, text=True, env=env, timeout=20, input=answers)
             commands = log.read_text().splitlines() if log.exists() else []
             config = install_root / "etc/proxyterm/settings.json"
             exists = config.exists()
@@ -125,7 +133,11 @@ fi
                 self.assertNotIn(identifier, result.stdout + result.stderr)
                 self.assertEqual(json.loads(config.read_text())["send_hwid"], send_hwid)
                 flag = install_root / "var/lib/proxyterm/provider-hwid"
-                self.assertEqual(flag.read_text(), "x-hwid-active")
+                if seed is None:
+                    self.assertEqual(flag.read_text(), "x-hwid-active")
+                else:
+                    self.assertFalse(flag.exists())
+                self.assertEqual((config.parent / "subscription.url").read_text().strip(), url_text)
             return result, commands, exists
 
     def test_single_install_flow_downloads_verifies_starts_and_enables(self):
@@ -139,6 +151,38 @@ fi
     def test_send_installation_id_only_by_explicit_consent(self):
         result, calls, exists = self.run_install(send_hwid=True)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertTrue(exists)
+
+    def test_unsupported_local_url_or_seed_does_not_download(self):
+        for option in ({"url_text": "  cRyPt5://private-fixture  "}, {"seed": "HAPP://Crypt5/private-fixture"}):
+            result, calls, exists = self.run_install(**option)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Crypt5", result.stderr)
+            self.assertNotIn("private-fixture", result.stdout + result.stderr)
+            self.assertEqual(calls, [])
+            self.assertFalse(exists)
+
+    def test_interactive_retry_hides_url(self):
+        answers = "http://example.invalid\nHapp://Crypt5/private-fixture\nhttps://example.invalid/subscription-token\n"
+        result, calls, exists = self.run_install(answers=answers)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Crypt5", result.stderr)
+        self.assertNotIn("private-fixture", result.stdout + result.stderr)
+        self.assertNotIn("subscription-token", result.stdout + result.stderr)
+        self.assertEqual(calls.count("curl subscription.txt"), 1)
+        self.assertTrue(exists)
+
+    def test_interactive_retry_can_cancel(self):
+        result, calls, exists = self.run_install(answers="crypt5://private-fixture\n\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("отменена", result.stderr)
+        self.assertEqual(calls, [])
+        self.assertFalse(exists)
+
+    def test_valid_local_seed_without_subscription_download(self):
+        result, calls, exists = self.run_install(seed="ss://fixture-value@example.invalid:443#test")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("curl subscription.txt", calls)
         self.assertTrue(exists)
 
     def test_wrong_digest_aborts_before_system_changes(self):

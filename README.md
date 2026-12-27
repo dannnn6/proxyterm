@@ -9,13 +9,13 @@
 
 ## Быстрый старт на Linux
 
-Для сервера нужны x86-64, systemd, Python 3.10+ и права sudo. Основная целевая среда — Ubuntu 24.04. Подготовьте обычную HTTPS-ссылку на подписку. Для установки из текущей ветки проекта одной командой нужен Git.
+Для сервера нужны x86-64, systemd, Python 3.10+ и права sudo. Основная целевая среда — Ubuntu 24.04. Подготовьте обычную HTTPS-ссылку на подписку. Скрипт загружает пакет выпуска и сверяет SHA-256. Перед запуском можно [просмотреть установщик](get.sh).
 
 ```bash
-(d=$(mktemp -d) && git clone -q --depth 1 https://github.com/dannnn6/proxyterm.git "$d" && sudo bash "$d/install.sh")
+curl -fsSL https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.1/get.sh | bash -s -- server
 ```
 
-Скрипт предложит порты, скрытый ввод ссылки и при необходимости локальный прокси для первой загрузки. Ядро Mihomo устанавливается после сверки SHA-256. Служба запускается от отдельного пользователя `proxyterm`. Повторный запуск обновляет поддерживаемые установки 0.5.0, 0.5.1 и 0.6.0.
+Скрипт предложит порты, скрытый ввод ссылки и при необходимости локальный прокси для первой загрузки. Ядро Mihomo устанавливается после сверки SHA-256. Служба запускается от отдельного пользователя `proxyterm`. Повторный запуск обновляет поддерживаемые установки 0.5.0, 0.5.1, 0.6.0 и 0.7.0.
 
 В следующий раз откройте **`sudo proxyterm tui`**. Для начала выберите сервер или оставьте автоматический режим, нажмите **P** для проверки. Укажите в своём приложении **SOCKS5 `127.0.0.1:18082`** или **HTTP `127.0.0.1:18083`**. По умолчанию остальные приложения используют свои обычные маршруты. Если приложение работает на другой машине, [пробросьте порт через SSH](docs/linux.md#ssh-forward).
 
@@ -45,39 +45,41 @@ ProxyTerm параллельно выполняет `HEAD /` через SOCKS5 �
 
 ## Какую версию скачать
 
-Версия **0.7.0** имеет статус **preview**. Сборки появляются в [GitHub Releases](https://github.com/dannnn6/proxyterm/releases) после успешных проверок. Если тега ещё нет, воспользуйтесь установкой из исходников.
+**0.7.1** — выпуск для Linux и Windows с экспериментальным приложением Android. Сборки появляются в [GitHub Releases](https://github.com/dannnn6/proxyterm/releases) после успешных проверок. При смене подписи APK нужно удалить старую preview-версию вместе с её данными.
 
 | Платформа | Файл выпуска | Возможности |
 | --- | --- | --- |
-| Linux SSH x86-64 | `ProxyTerm-0.7.0-linux-x86_64.tar.gz` | Основной клиент, systemd, TUI и CLI, автообновление подписки, пробный TUN |
-| Linux GUI amd64 | `proxyterm-desktop_0.7.0_amd64.deb` | Пользовательский HTTP/SOCKS5-прокси с окном управления |
-| Windows x64 | `ProxyTerm-0.7.0-windows-x64.zip` | Распакуйте весь ZIP и запустите `ProxyTerm.exe` |
-| Android 9+ ARM64 | `ProxyTerm-0.7.0-android-arm64.apk` | Экспериментальный VPN для IPv4 и режим локального прокси |
+| Linux SSH x86-64 | [ProxyTerm-0.7.1-linux-x86_64.tar.gz](https://github.com/dannnn6/proxyterm/releases/download/v0.7.1/ProxyTerm-0.7.1-linux-x86_64.tar.gz) | Основной клиент, systemd, TUI и CLI, автообновление подписки, пробный TUN |
+| Linux GUI amd64 | [proxyterm-desktop_0.7.1_amd64.deb](https://github.com/dannnn6/proxyterm/releases/download/v0.7.1/proxyterm-desktop_0.7.1_amd64.deb) | Пользовательский HTTP/SOCKS5-прокси с окном управления |
+| Windows x64 | [ProxyTerm-0.7.1-windows-x64.zip](https://github.com/dannnn6/proxyterm/releases/download/v0.7.1/ProxyTerm-0.7.1-windows-x64.zip) | Распакуйте весь ZIP и запустите `ProxyTerm.exe` |
+| Android 9+ ARM64 | [ProxyTerm-0.7.1-android-arm64.apk](https://github.com/dannnn6/proxyterm/releases/download/v0.7.1/ProxyTerm-0.7.1-android-arm64.apk) | Preview с временной подписью, VPN IPv4 и локальный прокси |
 
-**Linux GUI из исходников** на Debian/Ubuntu с Git, Python 3.10+ и `dpkg-deb`
+**Linux GUI** на Debian/Ubuntu с APT
 
 ```bash
-(d=$(mktemp -d) && git clone -q --depth 1 https://github.com/dannnn6/proxyterm.git "$d" && bash "$d/desktop/build-deb.sh" && sudo apt install "$d"/desktop/dist/*.deb)
+curl -fsSL https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.1/get.sh | bash -s -- desktop
 ```
 
 После установки откройте ProxyTerm Desktop в меню приложений. На Windows и Linux Desktop установите ядро из окна приложения, импортируйте профиль и нажмите «Подключить». Порты по умолчанию — 28082 и 28083. У Desktop собственный профиль. Закрытие окна останавливает его прокси. Серверный TUI продолжает работать независимо.
 
 <details>
-<summary>Установка из опубликованного выпуска v0.7.0 без Git</summary>
+<summary>Установка из ветки main для разработки</summary>
 
-Запустите одну из команд в терминале после появления файлов релиза. Скрипт загружает пакет и сверяет его с `SHA256SUMS` того же выпуска. Тег позволяет выбрать конкретную версию. Перед запуском с повышенными правами проверьте код установщика.
+Для установки из ветки main нужны Git и Python 3.10+. Для сборки пакета Desktop понадобится dpkg-deb. Первая команда устанавливает системную службу, вторая — графический клиент.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.0/get.sh | bash -s -- server
+(d=$(mktemp -d) && git clone -q --depth 1 https://github.com/dannnn6/proxyterm.git "$d" && sudo bash "$d/install.sh")
 ```
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.0/get.sh | bash -s -- desktop
+(d=$(mktemp -d) && git clone -q --depth 1 https://github.com/dannnn6/proxyterm.git "$d" && bash "$d/desktop/build-deb.sh" && sudo apt install "$d"/desktop/dist/*.deb)
 ```
 
 </details>
 
 ## Подписки и приватность
+
+**Что вставлять в поле импорта?** Укажите HTTPS-адрес, по которому провайдер отдаёт узлы. В Desktop и Android можно вставить сами ссылки на узлы. Base64 в подсказке относится к кодировке этого списка. [Crypt5](https://www.happ.su/main/dev-docs/crypto-link) — защищённый формат Happ. Если у вас только такой ключ, запросите у провайдера стандартную подписку для стороннего клиента. Ошибка импорта сохраняет прежний профиль.
 
 - Поддерживается список share URI в обычном виде или Base64. Схемы включают VLESS, VMess, Shadowsocks, Trojan, Hysteria 2 и TUIC. Возможности конкретного сервера зависят от ядра. Для Crypt5 запросите у провайдера стандартный адрес. Конфигурации YAML провайдера не исполняются.
 - На сервере обновление идёт через собственный SOCKS5 с возвратом к предыдущему списку при ошибке проверки. Desktop и Android обновляются ручным импортом. Первая загрузка профиля на этих платформах идёт напрямую.

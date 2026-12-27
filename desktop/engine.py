@@ -22,7 +22,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 import zipfile
 
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 CORE = "v1.19.36"
 REPO = "MetaCubeX/mihomo"
 MAX_PROFILE = 2 * 1024 * 1024
@@ -31,6 +31,8 @@ MAX_CORE = 128 * 1024 * 1024
 TEST_URL = "https://www.google.com/generate_204"
 LINUX_SHA = "5777e4707c64d3b49767509e052783345353d676df04652c50ac4795526f2f0d"
 PROTO = {"ss", "vmess", "vless", "trojan", "hysteria2", "hy2", "tuic"}
+CRYPT5_HINT = ("Crypt5 не поддерживается. Попросите у провайдера обычную HTTPS-ссылку "
+               "на подписку или файл со списком URI. Профиль не изменён.")
 WINDOWS = os.name == "nt"
 OPTIONS = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
 
@@ -111,6 +113,8 @@ def decode_links(data):
         line = line.strip()
         if not line or line.startswith(("#", "happ://routing/")):
             continue
+        if line.lower().startswith(("crypt5://", "happ://crypt5/")):
+            raise ClientError(CRYPT5_HINT)
         scheme, sep, body = line.partition("://")
         if (scheme.lower() not in PROTO or not sep or not body
                 or any(ord(ch) < 32 or ord(ch) == 127 for ch in line)):

@@ -71,6 +71,35 @@ class Profiles(unittest.TestCase):
                 self.assertEqual(manager.profile.stat().st_mode & 0o777, 0o600)
             self.assertNotIn(b"secret-url", manager.profile.read_bytes())
 
+    def test_crypt5_never_fetched_or_persisted(self):
+        samples = ("  happ://crypt5/synthetic-value  ", "\tHaPp://CRyPT5/synthetic-value\r\n",
+                   " crypt5://synthetic-value ", "\n CRYPT5://synthetic-value \t")
+        with tempfile.TemporaryDirectory() as temp, patch.object(engine, "fetch") as fetch:
+            manager = engine.Engine(Path(temp))
+            manager.import_profile(NODES.decode(), "link")
+            for value in samples:
+                with self.subTest(scheme=value.split(":", 1)[0]), self.assertRaises(engine.ClientError) as ctx:
+                    manager.import_profile(value, "link")
+                self.assertIn("Crypt5", str(ctx.exception))
+                self.assertIn("HTTPS", str(ctx.exception))
+                self.assertNotIn("synthetic-value", str(ctx.exception))
+                self.assertEqual(manager.links, engine.decode_links(NODES))
+                self.assertEqual(manager.profile.read_bytes(), NODES)
+            fetch.assert_not_called()
+
+    def test_crypt5_in_files_rejects_entire_import(self):
+        mixed = NODES + b"\tHaPP://CryPt5/synthetic-value \n"
+        with tempfile.TemporaryDirectory() as temp, patch.object(engine, "fetch") as fetch:
+            manager = engine.Engine(Path(temp))
+            source = Path(temp) / "incoming.txt"
+            for data in (mixed, base64.b64encode(mixed), b"\xef\xbb\xbf  Crypt5://synthetic-value"):
+                source.write_bytes(data)
+                with self.assertRaisesRegex(engine.ClientError, "Crypt5"):
+                    manager.import_profile(source, "file")
+                self.assertFalse(manager.profile.exists())
+                self.assertEqual(manager.links, [])
+            fetch.assert_not_called()
+
 
 class CoreInstall(unittest.TestCase):
     def test_download_is_pinned_and_must_have_digest(self):
@@ -108,6 +137,15 @@ class CoreInstall(unittest.TestCase):
 
 
 class Lifecycle(unittest.TestCase):
+    def test_self_test_fails_closed_when_tk_cannot_open(self):
+        import proxyterm_desktop as desktop
+
+        with patch.object(engine, "state_path") as state, \
+                patch.object(desktop.tk, "Tk", side_effect=desktop.tk.TclError("display unavailable")), \
+                patch.object(sys, "argv", ["proxyterm-desktop", "--self-test"]):
+            self.assertEqual(desktop.main(), 1)
+            state.assert_not_called()
+
     def test_manual_node_selection_and_cleanup(self):
         with tempfile.TemporaryDirectory() as temp, patch.object(engine.socket, "socket"), \
                 patch.object(engine.socket, "create_connection"), patch.object(engine.subprocess, "Popen") as popen:
@@ -134,8 +172,17 @@ class Lifecycle(unittest.TestCase):
             self.assertIn("--noproxy", run.call_args.args[0])
 
 
-@unittest.skipUnless(os.environ.get("DISPLAY"), "No display, run under xvfb-run for GUI smoke test")
+@unittest.skipUnless(engine.WINDOWS or os.environ.get("DISPLAY"), "No display, run under xvfb-run for GUI smoke test")
 class Interface(unittest.TestCase):
+    def test_self_test_uses_empty_private_profile_and_exits(self):
+        import proxyterm_desktop as desktop
+
+        with patch.object(engine, "state_path", side_effect=AssertionError), \
+                patch.object(engine, "fetch", side_effect=AssertionError), \
+                patch.object(engine.subprocess, "Popen", side_effect=AssertionError), \
+                patch.object(sys, "argv", ["proxyterm-desktop", "--self-test"]):
+            self.assertEqual(desktop.main(), 0)
+
     def test_window_profile_and_ports(self):
         import tkinter as tk
         from proxyterm_desktop import Desktop

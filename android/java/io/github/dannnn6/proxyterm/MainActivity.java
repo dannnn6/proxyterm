@@ -39,7 +39,8 @@ public final class MainActivity extends Activity {
     // even if the device rotated while the HTTPS request was in flight.
     private static boolean importing;
     private static int revision;
-    private static boolean importFailed;
+    private enum ImportFailure { CRYPT5, OTHER }
+    private static ImportFailure importFailure;
     private int seenRevision;
     private TextView status, test, profile, note;
     private Button toggle, select, mode, check, load, delete, port;
@@ -155,7 +156,7 @@ public final class MainActivity extends Activity {
                         }).show());
         port = button(settings, "", this::editPort);
         note = label(settings, "", 14, MUTED, false);
-        label(body, "ProxyTerm 0.7.0    ·    Mihomo 1.19.34", 12, MUTED, false);
+        label(body, "ProxyTerm 0.7.1    ·    Mihomo 1.19.34", 12, MUTED, false);
         setContentView(scroll);
         render();
     }
@@ -169,9 +170,18 @@ public final class MainActivity extends Activity {
                 nodes.clear();
             }
         }
-        if (importFailed) {
-            importFailed = false;
-            toast("Импорт не удался. Проверьте сеть и формат HTTPS, URI или Base64.");
+        if (importFailure != null && !isFinishing()) {
+            ImportFailure failure = importFailure;
+            importFailure = null;
+            if (failure == ImportFailure.CRYPT5) {
+                new AlertDialog.Builder(this).setTitle("Ссылки Crypt5 не поддерживаются")
+                        .setMessage("Это формат Happ. Попросите у провайдера HTTPS-ссылку на список серверов "
+                                + "или вставьте список URI. Base64 поддерживается для обычных списков URI. "
+                                + "Сохранённый профиль не изменён.")
+                        .setPositiveButton("Понятно", null).show();
+            } else {
+                toast("Импорт не удался. Проверьте сеть и формат HTTPS, URI или Base64.");
+            }
         }
         boolean busy = Tunnel.running || importing;
         boolean vpn = prefs.getBoolean("vpn", true);
@@ -229,7 +239,7 @@ public final class MainActivity extends Activity {
         input.setMaxLines(5);
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2097152)});
         AlertDialog prompt = new AlertDialog.Builder(this).setTitle("Импорт подписки")
-                .setMessage("Вставьте HTTPS-ссылку, список URI или Base64. Ссылка загружается напрямую и не сохраняется. Профиль будет заменён.")
+                .setMessage("Вставьте HTTPS-ссылку или список URI в обычном виде либо в Base64. Crypt5 не поддерживается. Ссылка загружается напрямую и не сохраняется. Успешный импорт заменит профиль.")
                 .setView(input).setNegativeButton("Отмена", null)
                 .setPositiveButton("Импортировать", (dialog, which) -> {
                     String value = input.getText().toString();
@@ -253,8 +263,10 @@ public final class MainActivity extends Activity {
                 importing = false;
             });
         } catch (Exception error) {
+            ImportFailure failure = error instanceof SubscriptionParser.UnsupportedCrypt5
+                    ? ImportFailure.CRYPT5 : ImportFailure.OTHER;
             main.post(() -> {
-                importFailed = true;
+                importFailure = failure;
                 importing = false;
             });
         }

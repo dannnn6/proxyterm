@@ -23,6 +23,14 @@ class SubscriptionTests(unittest.TestCase):
         self.assertEqual(app.normalized_subscription(base64.b64encode(OLD)), OLD)
         self.assertEqual(app.normalized_subscription(base64.b64encode(OLD).rstrip(b"=")), OLD)
 
+    def test_crypt5_wrappers_fail_without_disclosing_input(self):
+        for raw in (b"  crypt5://private-fixture  ", b"HaPp://CrYpT5/private-fixture\n"):
+            for value in (raw, OLD + raw, base64.b64encode(raw)):
+                with self.subTest(value=value), self.assertRaisesRegex(app.ProxyError, "Crypt5") as error:
+                    app.normalized_subscription(value)
+                self.assertIn("HTTPS", str(error.exception))
+                self.assertNotIn("private-fixture", str(error.exception))
+
     def test_metadata_is_ignored(self):
         self.assertEqual(app.normalized_subscription(b"#title: test\n" + OLD + b"happ://routing/off\n"), OLD)
 
@@ -55,6 +63,17 @@ class UpdateTests(unittest.TestCase):
         self.group_patch = patch.object(app, "group", return_value={"now": app.AUTO})
         self.group_patch.start()
         self.addCleanup(self.group_patch.stop)
+
+    def test_crypt5_url_keeps_profile_and_skips_curl(self):
+        with patch.object(app, "CONFIG", self.state), patch.object(app.subprocess, "run") as run:
+            for url in ("  happ://CRYPT5/private-fixture ", "\ufeff  CrYpT5://private-fixture"):
+                (self.state / "subscription.url").write_text(url)
+                with self.assertRaisesRegex(app.ProxyError, "Crypt5"):
+                    app.update_subscription()
+                self.assertNotIn("private-fixture", app.read_record()["message"])
+                self.assertEqual(self.active.read_bytes(), OLD)
+                self.assertFalse((self.state / "update.pending").exists())
+            run.assert_not_called()
 
     def test_successful_update(self):
         with patch.object(app, "download", return_value=NEW), patch.object(app, "reload_provider"), patch.object(app, "provider_nodes", return_value=[{"name": "new"}]), patch.object(app, "any_healthy", return_value=True):

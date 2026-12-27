@@ -29,7 +29,7 @@ install -m 0644 ../LICENSE "$stage/usr/share/doc/proxyterm-desktop/copyright"
 install -m 0644 proxyterm-desktop.svg "$stage/usr/share/icons/hicolor/scalable/apps/"
 cat > "$stage/usr/bin/proxyterm-desktop" <<'EOF'
 #!/bin/sh
-exec /usr/bin/python3 -EsB /usr/share/proxyterm-desktop/proxyterm_desktop.py
+exec /usr/bin/python3 -EsB /usr/share/proxyterm-desktop/proxyterm_desktop.py "$@"
 EOF
 chmod 0755 "$stage/usr/bin/proxyterm-desktop"
 cat > "$stage/usr/share/applications/proxyterm-desktop.desktop" <<'EOF'

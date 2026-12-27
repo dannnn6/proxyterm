@@ -11,8 +11,6 @@ import java.io.InputStream;
 import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import javax.net.ssl.HttpsURLConnection;
@@ -20,9 +18,6 @@ import org.json.JSONObject;
 
 /** Private, no-backup node cache. A URL is used for one import only. */
 final class Profiles {
-    private static final int LIMIT = 2 * 1024 * 1024;
-    private static final String SCHEMES = "vless|vmess|ss|trojan|hysteria2|hy2|tuic";
-
     static File home(Context context) {
         return context.getNoBackupFilesDir();
     }
@@ -37,7 +32,7 @@ final class Profiles {
     }
 
     static List<String> read(Context context) throws IOException {
-        return normalize(new String(cache(context).readFully(), StandardCharsets.UTF_8));
+        return SubscriptionParser.normalize(new String(cache(context).readFully(), StandardCharsets.UTF_8));
     }
 
     static void write(AtomicFile file, String text) throws IOException {
@@ -51,12 +46,9 @@ final class Profiles {
         }
     }
 
-    static List<String> save(Context context, String input) throws IOException {
-        String text = input.trim();
-        if (text.startsWith("https://")) text = download(new URL(text));
-        List<String> nodes = normalize(text);
-        write(cache(context), String.join("\n", nodes) + "\n");
-        return nodes;
+    static void save(Context context, String input) throws IOException {
+        SubscriptionParser.importProfile(input, Profiles::download, nodes ->
+                write(cache(context), String.join("\n", nodes) + "\n"));
     }
 
     private static String download(URL url) throws IOException {
@@ -80,7 +72,7 @@ final class Profiles {
                     byte[] block = new byte[8192];
                     int size;
                     while ((size = stream.read(block)) != -1) {
-                        if (buffer.size() + size > LIMIT) throw new IOException("Size");
+                        if (buffer.size() + size > SubscriptionParser.LIMIT) throw new IOException("Size");
                         buffer.write(block, 0, size);
                     }
                     return buffer.toString("UTF-8");
@@ -92,35 +84,6 @@ final class Profiles {
         throw new IOException("Redirects");
     }
 
-    private static String decode(String encoded) {
-        String compact = encoded.replaceAll("\\s+", "").replace('-', '+').replace('_', '/');
-        return new String(Base64.getDecoder().decode(compact), StandardCharsets.UTF_8);
-    }
-
-    static List<String> normalize(String raw) throws IOException {
-        if (raw.getBytes(StandardCharsets.UTF_8).length > LIMIT) throw new IOException("Size");
-        if (raw.startsWith("\ufeff")) raw = raw.substring(1);
-        if (!raw.contains("://")) {
-            try {
-                raw = decode(raw);
-            } catch (IllegalArgumentException ex) {
-                throw new IOException("Base64");
-            }
-        }
-        List<String> nodes = new ArrayList<>();
-        for (String line : raw.split("\n")) {
-            String node = line.trim();
-            if (node.isEmpty() || node.startsWith("#") || node.startsWith("happ://routing/")) continue;
-            int pos = node.indexOf("://");
-            if (pos < 1 || pos + 3 >= node.length() || nodes.size() >= 256 ||
-                    !node.substring(0, pos).toLowerCase(Locale.ROOT).matches(SCHEMES) ||
-                    node.chars().anyMatch(Character::isISOControl)) throw new IOException("Node");
-            nodes.add(node);
-        }
-        if (nodes.isEmpty()) throw new IOException("Empty");
-        return nodes;
-    }
-
     static String label(String node, int number) {
         String label = "";
         int nameStart = node.indexOf('#');
@@ -128,7 +91,7 @@ final class Profiles {
             label = Uri.decode(node.substring(nameStart + 1));
         } else if (node.startsWith("vmess://")) {
             try {
-                label = new JSONObject(decode(node.substring(8))).optString("ps", "");
+                label = new JSONObject(SubscriptionParser.decode(node.substring(8))).optString("ps", "");
             } catch (Exception ignored) {
                 // A missing human-readable title is not a connection failure.
             }
