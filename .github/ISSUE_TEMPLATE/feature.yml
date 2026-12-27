@@ -1,0 +1,15 @@
+name: Предложение
+description: Опишите задачу и предложите улучшение
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Какую задачу вы решаете и на какой платформе?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Как должен выглядеть результат?
+    validations:
+      required: true
