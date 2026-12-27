@@ -285,8 +285,14 @@ class Engine:
     def install(self):
         if platform.machine().lower() not in ("amd64", "x86_64"):
             raise ClientError("Для этой сборки нужен процессор x86-64.")
-        metadata = json.loads(fetch(f"https://api.github.com/repos/{REPO}/releases/tags/{CORE}", 2**21))
-        url, digest = get_asset(metadata, WINDOWS)
+        if WINDOWS:
+            metadata = json.loads(fetch(f"https://api.github.com/repos/{REPO}/releases/tags/{CORE}", 2**21))
+            url, digest = get_asset(metadata, True)
+        else:
+            # The Linux archive already has a trusted pinned SHA-256.
+            # Download it without consuming the unauthenticated GitHub API quota.
+            url = f"https://github.com/{REPO}/releases/download/{CORE}/mihomo-linux-amd64-v1-{CORE}.gz"
+            digest = LINUX_SHA
         executable = unpack(fetch(url, MAX_ARCHIVE, 90), digest, WINDOWS)
         write_atomic(self.core, executable, 0o700)
         return "Ядро установлено"

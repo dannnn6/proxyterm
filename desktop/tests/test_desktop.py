@@ -102,6 +102,19 @@ class Profiles(unittest.TestCase):
 
 
 class CoreInstall(unittest.TestCase):
+    def test_linux_install_uses_pinned_archive_without_api(self):
+        blob = gzip.compress(b"\x7fELFvm")
+        digest = hashlib.sha256(blob).hexdigest()
+        with tempfile.TemporaryDirectory() as temp, patch.object(engine, "WINDOWS", False), \
+                patch.object(engine, "LINUX_SHA", digest), \
+                patch.object(engine, "fetch", return_value=blob) as fetch:
+            instance = engine.Engine(Path(temp))
+            instance.install()
+            fetch.assert_called_once_with(
+                f"https://github.com/{engine.REPO}/releases/download/{engine.CORE}/"
+                f"mihomo-linux-amd64-v1-{engine.CORE}.gz", engine.MAX_ARCHIVE, 90)
+            self.assertEqual(instance.core.read_bytes(), b"\x7fELFvm")
+
     def test_download_is_pinned_and_must_have_digest(self):
         name = f"mihomo-windows-amd64-v1-{engine.CORE}.zip"
         info = {"tag_name": engine.CORE, "assets": [{"name": name}]}
