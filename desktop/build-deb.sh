@@ -23,7 +23,7 @@ Description: Desktop manager for a private Mihomo HTTP and SOCKS5 proxy
  Imports HTTPS subscriptions and local share URI lists, starts a local
  proxy and verifies both ports. Downloads upstream Mihomo on first use.
 EOF
-install -m 0644 proxyterm_desktop.py engine.py system_proxy.py "$stage/usr/share/proxyterm-desktop/"
+install -m 0644 proxyterm_desktop.py engine.py system_proxy.py proxyterm-desktop.png "$stage/usr/share/proxyterm-desktop/"
 install -m 0644 README.md "$stage/usr/share/doc/proxyterm-desktop/"
 install -m 0644 ../LICENSE "$stage/usr/share/doc/proxyterm-desktop/copyright"
 install -m 0644 proxyterm-desktop.svg "$stage/usr/share/icons/hicolor/scalable/apps/"
@@ -40,6 +40,7 @@ Comment=Run a local HTTP and SOCKS5 proxy
 Comment[ru]=Локальный прокси HTTP и SOCKS5
 Exec=/usr/bin/proxyterm-desktop
 Icon=proxyterm-desktop
+StartupWMClass=Proxyterm-desktop
 Terminal=false
 Categories=Network;Utility;
 StartupNotify=false

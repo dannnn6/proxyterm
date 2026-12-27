@@ -3,7 +3,7 @@
 set -euo pipefail
 
 main() {
-    local version=0.7.6 target=${1:-server} asset expected base
+    local version=0.7.7 target=${1:-server} asset expected base
     [[ $# -le 1 && $(uname -sm) == 'Linux x86_64' ]] || {
         echo 'Usage on Linux x86_64: bash get.sh [server|desktop]' >&2
         return 2

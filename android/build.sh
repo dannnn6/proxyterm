@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-version=0.7.6
+version=0.7.7
 core=1.19.34
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
 : "${sdk:?Set ANDROID_HOME to the Android SDK root}"
@@ -20,7 +20,7 @@ done
 mkdir -p dist
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-mkdir -p "$tmp"/{classes,dex,lib/arm64-v8a,assets}
+mkdir -p "$tmp"/{classes,dex,gen,lib/arm64-v8a,assets}
 # The stock Android CLI tries to read /data/system/packages.xml on TUN startup.
 # Android VpnService already selected the apps for our externally supplied fd.
 upstream=0455d0d28c4526937380505153e65a843d8612e8
@@ -50,7 +50,8 @@ cp THIRD_PARTY.md "$tmp/assets/"
 "$cc" -std=c17 -O2 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384 \
     -o "$tmp/lib/arm64-v8a/liblaunch.so" native/launch.c
 chmod 0755 "$tmp"/lib/arm64-v8a/*.so
-package=io.github.dannnn6.proxyterm
+namespace=io.github.dannnn6.proxyterm
+package=$namespace
 if [[ -n "${ANDROID_KEYSTORE_BASE64:-}${ANDROID_KEYSTORE_PASSWORD:-}${ANDROID_KEY_ALIAS:-}${ANDROID_KEY_PASSWORD:-}" ]]; then
     : "${ANDROID_KEYSTORE_BASE64:?Missing signing keystore}" "${ANDROID_KEYSTORE_PASSWORD:?Missing store password}"
     : "${ANDROID_KEY_ALIAS:?Missing key alias}" "${ANDROID_KEY_PASSWORD:?Missing key password}"
@@ -68,8 +69,10 @@ else
 fi
 "$bt/aapt2" compile --dir res -o "$tmp/res.zip"
 "$bt/aapt2" link -I "$platform" -o "$tmp/base.apk" --manifest AndroidManifest.xml \
-    --rename-manifest-package "$package" -A "$tmp/assets" "$tmp/res.zip"
-javac --release 11 -encoding UTF-8 -classpath "$platform" -d "$tmp/classes" java/io/github/dannnn6/proxyterm/*.java
+    --java "$tmp/gen" --custom-package "$namespace" --rename-manifest-package "$package" \
+    -A "$tmp/assets" "$tmp/res.zip"
+javac --release 11 -encoding UTF-8 -classpath "$platform" -d "$tmp/classes" \
+    "$tmp/gen/io/github/dannnn6/proxyterm/R.java" java/io/github/dannnn6/proxyterm/*.java
 jar cf "$tmp/classes.jar" -C "$tmp/classes" .
 "$bt/d8" --min-api 28 --release --lib "$platform" --output "$tmp/dex" "$tmp/classes.jar"
 (

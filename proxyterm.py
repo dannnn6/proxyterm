@@ -29,7 +29,7 @@ import time
 import uuid
 from urllib.parse import quote, urlsplit
 
-VERSION = "0.7.6"
+VERSION = "0.7.7"
 STATE = Path("/var/lib/proxyterm")
 CONFIG = Path("/etc/proxyterm")
 SOCKET = Path("/run/proxyterm/mihomo.sock")
@@ -1326,6 +1326,7 @@ def follow_logs():
         journal.stop()
 
 
+FOX_MARK = ("█▄▄   ▄▄█", "██▀▀█▀▀██", "  ▀▀▄▀▀  ")
 TABS = ("Главная", "Серверы", "Подписка", "Диагностика", "Настройки")
 SHORT_TABS = ("Главн.", "Узлы", "Подп.", "Диагн.", "Настр.")
 HOME_ACTIONS = (("Проверить подключение", "probe"),
@@ -1577,6 +1578,8 @@ def draw_dashboard(stdscr, state):
     title, color = state.traffic_status()
     line(0, f" ProxyTerm {VERSION}  │  Mihomo", attr=curses.A_BOLD)
     line(1, f" ● {title}", attr=state.palette.get(color, 0) | curses.A_BOLD)
+    for y, row in enumerate(FOX_MARK):
+        line(y, row, width - len(row) - 2, state.palette.get("accent", 0) | curses.A_BOLD)
     x = 1
     full_width = sum(len(tab) + 5 for tab in TABS) + 1
     for i, tab in enumerate(TABS if width >= full_width else SHORT_TABS):

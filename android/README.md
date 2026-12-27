@@ -1,4 +1,4 @@
-# ProxyTerm для Android
+# <img src="https://raw.githubusercontent.com/dannnn6/proxyterm/v0.7.7/desktop/proxyterm-desktop.png" width="36" align="middle" alt=""> ProxyTerm для Android
 
 Экспериментальная сборка для Android 9+ на ARM64. Это автономный клиент с ядром
 Mihomo 1.19.34 внутри APK. Сервер с Linux и root-доступ на телефоне не требуются.
@@ -6,7 +6,7 @@ Mihomo 1.19.34 внутри APK. Сервер с Linux и root-доступ на
 
 ## Первое подключение
 
-1. Установите `ProxyTerm-0.7.6-android-arm64.apk` из релиза. Сверьте SHA-256 и подпись.
+1. Установите `ProxyTerm-0.7.7-android-arm64.apk` из релиза. Сверьте SHA-256 и подпись.
 2. Нажмите «Добавить подписку». Вставьте HTTPS-ссылку на список узлов, текст URI
    по одному на строку или Base64 этого списка. Поддерживаемые схемы — VLESS,
    VMess, SS, Trojan, Hysteria2, HY2 и TUIC. Лимит — 2 МиБ и 256 узлов.

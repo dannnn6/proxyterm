@@ -1,4 +1,4 @@
-# ProxyTerm
+<h1 align="center"><img src="brand/banner.png" alt="ProxyTerm" width="100%"></h1>
 
 A terminal-first Mihomo client for Linux servers, with independent desktop
 and Android clients. The current interface is in Russian. The Android app is experimental.

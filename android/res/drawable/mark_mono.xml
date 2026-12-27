@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="100" android:viewportHeight="100">
+    <!-- The status bar uses alpha only. Cut out the ears, eyes and nose. -->
+    <group android:pivotX="50" android:pivotY="50" android:scaleX="1.2" android:scaleY="1.2">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M16 20 L42 33 H58 L84 20 L79 51 L84 59 L50 84 L16 59 L21 51 Z
+                M23 29 L35 36 L27 43 Z M77 29 L65 36 L73 43 Z
+                M26 45 L42 51 L45 59 L35 56 Z M74 45 L58 51 L55 59 L65 56 Z
+                M43 69 H57 L50 77 Z"/>
+    </group>
+</vector>

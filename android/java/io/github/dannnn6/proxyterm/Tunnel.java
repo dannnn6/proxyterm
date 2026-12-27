@@ -43,7 +43,7 @@ public final class Tunnel extends VpnService {
         Intent open = new Intent(this, MainActivity.class);
         Intent stop = new Intent(this, Tunnel.class).setAction(STOP);
         return new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+                .setSmallIcon(R.drawable.mark_mono)
                 .setContentTitle("ProxyTerm")
                 .setContentText(title)
                 .setOngoing(true)

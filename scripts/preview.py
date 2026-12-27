@@ -21,6 +21,15 @@ class Screen:
     def addnstr(self, y, x, text, n, attr):
         text = text[:n]
         left, top = 20 + 10 * x, 49 + 23 * y
+        if text in app.FOX_MARK:
+            # Render half blocks without depending on the browser's fallback font.
+            for col, block in enumerate(text):
+                for half, filled in enumerate(("█▀", "█▄")):
+                    if block in filled:
+                        self.items.append(
+                            f'<rect fill="#61dec3" x="{left + 10 * col}" '
+                            f'y="{top + 11.5 * half}" width="10" height="11.5"/>')
+            return
         color = "#dce8f5"
         if attr & curses.A_REVERSE:
             color = "#0b1720"

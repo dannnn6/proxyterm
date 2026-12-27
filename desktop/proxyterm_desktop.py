@@ -69,6 +69,10 @@ class Desktop:
         self.verified = 0
         self.next_system_check = 0
         self.root.title("ProxyTerm Desktop")
+        # PyInstaller and the DEB install this file beside the entry point.
+        self.icon = tk.PhotoImage(master=root, file=str(Path(__file__).with_name("proxyterm-desktop.png")))
+        self.header_icon = self.icon.subsample(3)
+        root.iconphoto(True, self.icon, self.header_icon, self.icon.subsample(6))
         self.root.configure(bg=BG)
         self.root.geometry("1020x700")
         self.root.minsize(910, 660)
@@ -89,6 +93,8 @@ class Desktop:
         body.pack(fill="both", expand=True, padx=24, pady=16)
         header = frame(body, BG)
         header.pack(fill="x", pady=(0, 12))
+        self.logo = tk.Label(header, image=self.header_icon, bg=BG, bd=0, highlightthickness=0)
+        self.logo.pack(side="left", padx=(0, 10))
         caption(header, "ProxyTerm", 19, bold=True).pack(side="left")
         caption(header, "  /  Desktop", 13, color=MUTED).pack(side="left", pady=(6, 0))
         caption(header, f"v{VERSION}", 10, color=MUTED, mono=True).pack(side="right")
@@ -392,7 +398,7 @@ def self_test():
     """Render the packaged Tk widgets offline and leave the user's profile untouched."""
     with tempfile.TemporaryDirectory(prefix="proxyterm-test-") as directory:
         engine = Engine(Path(directory))
-        root = tk.Tk()
+        root = tk.Tk(className="Proxyterm-desktop")
         try:
             app = Desktop(root, engine)
             app.tell(CRYPT5_HINT, ERROR)
@@ -400,7 +406,7 @@ def self_test():
             root.update()
             root.update_idletasks()
             controls = {key: getattr(app, key) for key in
-                        ("toggle", "input", "node", "add", "load", "install", "test", "test_ip", "mode", "note")}
+                        ("logo", "toggle", "input", "node", "add", "load", "install", "test", "test_ip", "mode", "note")}
             for index, widget in enumerate(app.entries + app.copy_buttons + app.addresses):
                 controls[f"endpoint-{index}"] = widget
             missing = [k for k, w in controls.items() if not w.winfo_ismapped() or w.winfo_width() <= 1]
@@ -436,7 +442,7 @@ def main():
                 with open(report, "x", encoding="utf-8") as output:
                     traceback.print_exc(file=output)
             return 1
-    root = tk.Tk()
+    root = tk.Tk(className="Proxyterm-desktop")
     try:
         engine = Engine()
     except OSError:

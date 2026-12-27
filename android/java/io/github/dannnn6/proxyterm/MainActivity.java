@@ -125,7 +125,10 @@ public final class MainActivity extends Activity {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(20), dp(15), dp(20), dp(24));
         scroll.addView(body);
-        label(body, "ProxyTerm", 28, LIGHT, true);
+        TextView title = label(body, "ProxyTerm", 28, LIGHT, true);
+        title.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.mark, 0, 0, 0);
+        title.setCompoundDrawablePadding(dp(12));
+        title.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout connection = group(body);
         status = label(connection, "", 23, MINT, true);
         test = label(connection, "", 14, MUTED, false);
@@ -172,7 +175,7 @@ public final class MainActivity extends Activity {
         journal = label(diagnostics, "", 13, LIGHT, false);
         journal.setTypeface(Typeface.MONOSPACE);
         journal.setTextIsSelectable(true);
-        label(body, "ProxyTerm 0.7.6    ·    Mihomo 1.19.34", 12, MUTED, false);
+        label(body, "ProxyTerm 0.7.7    ·    Mihomo 1.19.34", 12, MUTED, false);
         setContentView(scroll);
         render();
     }

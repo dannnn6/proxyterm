@@ -5,11 +5,14 @@ $version = python -c "from engine import VERSION; print(VERSION)"
 if ($LASTEXITCODE -ne 0) { throw 'Cannot load ProxyTerm version.' }
 python -c "import struct, tkinter; assert struct.calcsize('P') == 8"
 if ($LASTEXITCODE -ne 0) { throw 'Python x64 with Tk is required.' }
-python -m PyInstaller --clean --noconfirm --onedir --windowed --name ProxyTerm proxyterm_desktop.py
+python -m PyInstaller --clean --noconfirm --onedir --windowed --name ProxyTerm `
+    --icon proxyterm-desktop.ico --add-data "proxyterm-desktop.png:." proxyterm_desktop.py
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed.' }
 Copy-Item -LiteralPath '..\LICENSE', 'README.md' -Destination 'dist\ProxyTerm'
 if (-not (Test-Path -LiteralPath 'dist\ProxyTerm\ProxyTerm.exe')) { throw 'Executable not found.' }
 $exe = (Resolve-Path -LiteralPath 'dist\ProxyTerm\ProxyTerm.exe').Path
+python tests/verify_windows_icon.py $exe
+if ($LASTEXITCODE -ne 0) { throw 'Packaged Windows icon verification failed.' }
 $env:PROXYTERM_TEST_REPORT = Join-Path $env:TEMP ("proxyterm-" + [Guid]::NewGuid().ToString() + ".txt")
 $smoke = [System.Diagnostics.Process]::Start($exe, '--self-test')
 try {

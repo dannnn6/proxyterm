@@ -1,0 +1,4 @@
+<resources>
+    <color name="mark_background">#192333</color>
+    <item type="mipmap" name="launcher">@drawable/mark</item>
+</resources>
